@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cryobox viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#8c8d8b;--bg2:#b4b5b2;--ink:#1c2022;--mute:#3f4648;--paper:#f7f7f5;--pink:#1c2022}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 75% at 50% 40%,var(--bg2),var(--bg) 80%);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#app{height:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
+header p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.row{display:flex;gap:10px;margin-top:14px}
+.seg{display:flex;flex:none;background:#ffffff59;border:1px solid #0000001a;border-radius:12px;padding:3px}
+.seg button{font:600 15px Manrope,system-ui,sans-serif;color:var(--mute);background:none;border:0;border-radius:9px;min-height:38px;padding:0 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#q{flex:1;font:16px Manrope,system-ui,sans-serif;color:var(--ink);background:#ffffff73;border:1px solid #0000001a;border-radius:12px;min-height:44px;padding:0 12px}
+#q::placeholder{color:#4a5153}
+button:focus-visible,#q:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#scene{flex:1;position:relative;display:grid;place-items:center;color:var(--mute);font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;margin:0 -16px}
+#scene canvas{position:absolute;inset:0;display:block}
+#load{padding:0 32px;text-align:center}
+footer{text-align:center;color:var(--mute);font-size:13px}
+footer small{display:block;opacity:.75}
+
+#veil{position:fixed;inset:0;z-index:10;background:#1c2022a0;opacity:0;pointer-events:none;transition:opacity .32s}
+#veil.on{opacity:1;pointer-events:auto}
+#hero{--H:min(33vh,280px);position:fixed;z-index:20;left:0;right:0;top:calc(env(safe-area-inset-top) + 16px);margin:0 auto;height:var(--H);width:calc(var(--H)*100/260);transform-origin:50% 10%;pointer-events:none}
+#hero svg{display:block;width:100%;height:100%}
+#sheet{position:fixed;z-index:30;left:0;right:0;bottom:0;max-width:440px;margin:0 auto;max-height:60vh;display:flex;flex-direction:column;background:var(--paper);color:var(--pink);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px #0006;padding-bottom:env(safe-area-inset-bottom);transform:translateY(105%);transition:transform .38s cubic-bezier(.2,.8,.2,1)}
+#sheet.on{transform:none}
+#grab{padding:8px 16px 0 20px;touch-action:none;cursor:grab}
+#grab::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:#c4d0d5;margin:0 auto 8px}
+.hd{display:flex;gap:12px;align-items:flex-start}
+.hd div{flex:1}
+h2{font-size:22px;line-height:1.15;margin:0;font-weight:800}
+.hd p{margin:4px 0 0;color:#557079;font-size:14px}
+#x{flex:none;min-width:44px;min-height:44px;border:0;border-radius:12px;background:#e2eaee;color:var(--pink);font:600 15px Manrope,sans-serif;padding:0 12px;cursor:pointer}
+.sb{overflow:auto;padding:12px 20px 20px}
+h3{font-size:13px;color:#557079;font-weight:600;margin:4px 0 8px}
+#sw{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+#sw button{width:44px;height:44px;border-radius:50%;border:3px solid #fff;background:var(--c);box-shadow:0 0 0 1px #0002;cursor:pointer}
+#sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--pink)}
+dl{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px 12px;margin:0;font-size:15px}
+dt{color:#557079}
+dd{margin:0;font-weight:600}
+#toast{position:fixed;z-index:40;left:50%;bottom:calc(env(safe-area-inset-bottom) + 70px);transform:translate(-50%,20px);background:var(--ink);color:#fff;font-weight:600;font-size:15px;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#sheet.tall{max-height:88vh}
+#fm{display:grid;gap:12px}
+#fm[hidden],#vw[hidden]{display:none}
+#fm label{display:grid;gap:4px;font-size:13px;font-weight:600;color:#557079}
+#fm input,#fm textarea{width:100%;font:16px Manrope,system-ui,sans-serif;color:var(--pink);background:#fff;border:1px solid #cdd6da;border-radius:10px;min-height:44px;padding:8px 10px}
+#fm input:focus-visible,#fm textarea:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.act{display:flex;gap:10px;margin-top:16px}
+.b1,.b2{flex:1;min-height:44px;border:0;border-radius:12px;font:600 15px Manrope,system-ui,sans-serif;cursor:pointer}
+.b1{background:var(--pink);color:#fff}
+.b2{background:#e2eaee;color:var(--pink)}
+.rm{color:#b4232a}
+#mv{position:fixed;z-index:35;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 14px);max-width:408px;margin:0 auto;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:14px;padding:8px 8px 8px 16px;font-size:15px;font-weight:600;box-shadow:0 8px 24px #0005}
+#mv[hidden]{display:none}
+.ttl{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#lgb{flex:none;min-height:44px;border:1px solid #0000001a;border-radius:12px;background:#ffffff59;color:var(--ink);font:600 15px Manrope,system-ui,sans-serif;padding:0 14px;cursor:pointer}
+.hh{margin-top:20px}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:15px}
+.log[hidden],#cc[hidden]{display:none}
+.log li{display:grid;gap:2px;padding:8px 0;border-bottom:1px solid #e2e8eb}
+.log time{font-size:13px;color:#557079}
+#auth{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:radial-gradient(120% 75% at 50% 40%,var(--bg2),var(--bg) 80%)}
+#auth[hidden],#me[hidden]{display:none}
+#af{width:100%;max-width:380px;display:grid;gap:14px;background:var(--paper);color:var(--pink);border-radius:20px;padding:24px;box-shadow:0 12px 40px #0004}
+#af h2{font-size:32px}
+#af p{margin:0;color:#4a5153}
+#af label{display:grid;gap:4px;font-size:13px;font-weight:600;color:#557079}
+#af input{font:16px Manrope,system-ui,sans-serif;min-height:44px;padding:8px 10px;border:1px solid #cdd6da;border-radius:10px;color:var(--pink)}
+#af input:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
+.lnk{background:none;border:0;padding:6px 2px;min-height:32px;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+#mvt{flex:1}
+#mvc{flex:none;min-height:44px;border:0;border-radius:10px;background:#ffffff26;color:#fff;font:600 15px Manrope,system-ui,sans-serif;padding:0 14px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="ttl"><h1>BOX-007</h1><button id="lgb">Change log</button></div>
+    <p>−80 °C · Freezer B · Rack 3 · Shelf 2 · <span id="cnt"></span></p>
+  </header>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Box size">
+      <button id="n9" data-n="9">9×9</button>
+      <button id="n10" data-n="10">10×10</button>
+    </div>
+    <input id="q" type="search" placeholder="Find a sample" autocomplete="off" aria-label="Find a sample">
+  </div>
+  <div id="scene"><span id="load">Loading the 3D box…</span></div>
+  <footer>Drag to turn · pinch to zoom · tap a tube or an empty slot<small id="st"></small></footer>
+</div>
+
+<div id="veil"></div>
+<div id="hero" hidden>
+  <svg viewBox="0 0 100 260" aria-hidden="true">
+    <defs>
+      <linearGradient id="gc" x1="0" x2="1"><stop offset="0" stop-color="#b9c5ca"/><stop offset=".42" stop-color="#fff"/><stop offset="1" stop-color="#9aa9b0"/></linearGradient>
+      <linearGradient id="gb" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".4" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>
+      <linearGradient id="gs" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".3"/><stop offset=".42" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+    </defs>
+    <rect x="17" y="4" width="66" height="44" rx="7" fill="url(#gc)"/>
+    <path d="M25 14V40M31 14V40M37 14V40M43 14V40M49 14V40M55 14V40M61 14V40M67 14V40M73 14V40" stroke="#00000018" stroke-width="2"/>
+    <rect x="17" y="4" width="66" height="10" rx="5" style="fill:var(--col)"/>
+    <rect x="17" y="4" width="66" height="44" rx="7" fill="url(#gs)"/>
+    <rect x="21" y="48" width="58" height="8" fill="#d3dcdf"/>
+    <path d="M24 56H76V212Q76 232 50 246Q24 232 24 212Z" fill="url(#gb)" stroke="#ffffffa0" stroke-width="1.2"/>
+    <path d="M25.5 160H74.5V212Q74.5 230 50 243Q25.5 230 25.5 212Z" fill="#f1d3da" opacity=".9"/>
+    <path d="M70 80h5M70 100h5M70 120h5M70 140h5M70 160h5M70 180h5" stroke="#5d727b" stroke-width="1"/>
+    <rect x="28" y="68" width="38" height="70" rx="3" fill="#fff"/>
+    <text id="hk" x="47" y="92" text-anchor="middle" font-family="Manrope,sans-serif" font-weight="800" font-size="13" fill="#11232a"></text>
+    <text id="hn" x="47" y="110" text-anchor="middle" font-family="Manrope,sans-serif" font-weight="600" font-size="12" fill="#11232a"></text>
+    <text id="hp" x="47" y="128" text-anchor="middle" font-family="Manrope,sans-serif" font-weight="600" font-size="9" fill="#557079"></text>
+  </svg>
+</div>
+<section id="sheet" aria-label="Sample details">
+  <div id="grab">
+    <div class="hd">
+      <div><h2 id="nm"></h2><p id="sub"></p></div>
+      <button id="x">Close</button>
+    </div>
+  </div>
+  <div class="sb">
+    <div id="cc"><h3>Cap colour</h3><div id="sw"></div></div>
+    <div id="vw">
+      <dl id="dl"></dl>
+      <div class="act"><button id="ed" class="b2">Edit</button><button id="mvb" class="b2">Move</button><button id="rm" class="b2 rm">Remove</button></div>
+      <h3 class="hh">History</h3>
+      <ul id="hi" class="log"></ul>
+    </div>
+    <ul id="lg" class="log" hidden></ul>
+    <form id="fm" hidden>
+      <label>Sample name<input id="f-name" maxlength="80" autocomplete="off"></label>
+      <div class="two"><label>Cap label<input id="f-k" maxlength="6" autocomplete="off"></label><label>Cap number<input id="f-num" maxlength="4" autocomplete="off"></label></div>
+      <label>Type<input id="f-type" maxlength="40" autocomplete="off"></label>
+      <div class="two"><label>Frozen<input id="f-date" type="date"></label><label>Passage<input id="f-pass" maxlength="12" autocomplete="off"></label></div>
+      <div class="two"><label>Amount<input id="f-amt" maxlength="30" autocomplete="off"></label><label>Volume<input id="f-vol" maxlength="20" autocomplete="off"></label></div>
+      <label>Medium<input id="f-med" maxlength="60" autocomplete="off"></label>
+      <label>Owner<input id="f-owner" maxlength="40" autocomplete="off"></label>
+      <label>Notes<textarea id="f-note" rows="3" maxlength="500"></textarea></label>
+      <div class="act"><button type="submit" class="b1">Save</button><button type="button" id="cn" class="b2">Cancel</button></div>
+    </form>
+  </div>
+</section>
+<div id="mv" hidden role="status"><span id="mvt"></span><button id="mvc">Cancel</button></div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('cryobox.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('cryobox.'+k,JSON.stringify(v))}catch{}}};
+
+/* samples live in Supabase (table samples, one row per position); every change is logged by the database */
+// public, browser-safe values from Supabase → Project Settings → API (never the service_role key)
+const SB_URL='__SUPABASE_URL__',SB_KEY='__SUPABASE_ANON_KEY__';
+const COLS=[['Red','#e5484d'],['Orange','#f76b15'],['Yellow','#f5c400'],['Green','#30a46c'],['Teal','#12a594'],['Blue','#0090ff'],['Indigo','#3e63dd'],['Purple','#8e4ec6'],['Pink','#e93d82'],['Grey','#8b8d98']];
+const ROWS='ABCDEFGHIJ';
+const BOX='BOX-007',POS=/^[A-J](10|[1-9])$/;
+const FIELDS=['name','k','num','type','date','amt','vol','med','pass','owner','note','color'];
+const fmtD=v=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v||'');return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):(v||'')};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+// stored values are untrusted text: keep only known fields, as strings, and a valid colour
+const toS=(pos,v)=>{const o={pos,r:ROWS.indexOf(pos[0]),c:+pos.slice(1)-1,id:BOX+'-'+pos,upd:String(v.updated_at||''),by:String(v.edited_by||'')};for(const f of FIELDS)o[f]=v[f]==null?'':String(v[f]);if(!/^#[0-9a-f]{6}$/i.test(o.color))o.color=COLS[5][1];return o};
+const fmtT=v=>{const d=new Date(v);return isNaN(d)?'':d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
+let samples=[];
+
+let N=store.get('n',9)===10?10:9,rx=42,rz=-10,cur=null,busy=false;
+const scene=$('scene'),hero=$('hero'),sheet=$('sheet'),veil=$('veil');
+
+let tt;
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1800)}
+
+if(!window.THREE){$('load').textContent='The 3D box could not load. Check your connection and reopen.'}else{
+const T=THREE;
+
+/* renderer, camera, light */
+// on Retina screens the pixel density already hides jagged edges, so skip the costly multisampling there
+const R=new T.WebGLRenderer({antialias:devicePixelRatio<2,alpha:true,powerPreference:'high-performance'});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.shadowMap.enabled=true;R.shadowMap.type=T.PCFShadowMap;
+$('load').remove();scene.appendChild(R.domElement);
+const S3=new T.Scene(),cam=new T.PerspectiveCamera(30,1,.1,30);
+// light nearly overhead and mostly ambient: soft, short shadows instead of dark wedges in every compartment
+S3.add(new T.HemisphereLight(0xffffff,0x9c9c99,.95));
+const sun=new T.DirectionalLight(0xffffff,.42);
+sun.position.set(-.45,3,.7);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-.8,right:.8,top:.8,bottom:-.8,near:1,far:5});
+sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.002;
+// the light turns with the box, so shadows never change while dragging: bake them once
+R.shadowMap.autoUpdate=false;
+const grp=new T.Group();S3.add(grp);
+const bx=new T.Group();grp.add(bx,sun,sun.target);
+const ground=new T.Mesh(new T.PlaneGeometry(8,8),new T.ShadowMaterial({opacity:.22}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;grp.add(ground);
+const reshade=()=>{R.shadowMap.needsUpdate=true};
+
+/* render only when something changes */
+const tw=[];let raf=0;
+const need=()=>{if(!raf)raf=requestAnimationFrame(tick)};
+function tick(now){
+  raf=0;
+  for(const t of tw.slice()){const k=Math.min(1,Math.max(0,(now-t.t0)/t.d));t.f(1-(1-k)**3);if(k>=1){tw.splice(tw.indexOf(t),1);t.r()}}
+  R.render(S3,cam);
+  if(tw.length)need();
+}
+const anim=(d,f)=>new Promise(r=>{if(RM){f(1);need();r();return}tw.push({t0:performance.now(),d,f,r});need()});
+
+/* cap labels: one 10×10 texture atlas, one cell per box position */
+const AT=document.createElement('canvas');AT.width=AT.height=2048;
+const ax=AT.getContext('2d'),tex=new T.CanvasTexture(AT),CS=204.8;
+tex.anisotropy=Math.min(4,R.capabilities.getMaxAnisotropy());
+// largest font size (up to max) at which text fits width w
+const font=(t,w,max,wt)=>{ax.font=wt+' '+max+'px Manrope,system-ui,sans-serif';const m=ax.measureText(t).width;if(m>w)ax.font=wt+' '+max*w/m+'px Manrope,system-ui,sans-serif'};
+// the atlas holds only the white label disc and its text; rim colour and search dimming are per-instance
+// colours, so changing them never re-uploads this 2048 px texture
+function drawCap(s){
+  const x=s.c*CS,y=s.r*CS,cx=x+CS/2,cy=y+CS/2,r0=CS*.5;
+  ax.clearRect(x,y,CS,CS);
+  ax.fillStyle='#ffffff';ax.beginPath();ax.arc(cx,cy,r0,0,7);ax.fill();
+  ax.fillStyle='#0b1215';ax.textAlign='center';ax.textBaseline='middle';
+  if(!s.num){font(s.k,r0*1.8,CS*.46,800);ax.fillText(s.k,cx,cy);return}
+  font(s.k,r0*1.8,CS*.42,800);ax.fillText(s.k,cx,cy-CS*.13);
+  font(String(s.num),r0*1.3,CS*.34,800);ax.fillText(String(s.num),cx,cy+CS*.22);
+}
+const drawAll=()=>{ax.clearRect(0,0,AT.width,AT.height);samples.forEach(drawCap);tex.needsUpdate=true};
+document.fonts&&document.fonts.ready.then(()=>{drawAll();need()});
+
+/* box label on the front wall */
+const LC=document.createElement('canvas');LC.width=512;LC.height=128;
+{const g=LC.getContext('2d');g.fillStyle='#55595b';g.font='italic 600 64px Manrope,system-ui,sans-serif';g.textAlign='center';g.fillText('BOX-007',256,78);g.fillRect(40,98,432,3)}
+const labM=new T.MeshBasicMaterial({map:new T.CanvasTexture(LC),transparent:true});
+
+/* materials */
+// Lambert (per-vertex) lighting: matte cardboard and plastic look the same, at a fraction of the PBR cost
+const card=new T.MeshLambertMaterial({color:0xf7f6f2});
+const inner=new T.MeshLambertMaterial({color:0xefeee9});
+const capWM=new T.MeshLambertMaterial({color:0xffffff});
+const capCM=new T.MeshLambertMaterial({color:0xffffff});
+const ringM=new T.MeshLambertMaterial({color:0xffffff});
+const bodyM=new T.MeshLambertMaterial({color:0xf2f6f7,transparent:true,opacity:.55,depthWrite:false});
+const frzM=new T.MeshLambertMaterial({color:0xf1d3da});
+// all cap tops share one instanced disc; each instance reads its own cell of the label atlas
+// unlit: the label stays pure white with black text whatever the light or angle
+const topM=new T.MeshBasicMaterial({map:tex});
+topM.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader
+  .replace('#include <common>','#include <common>\nattribute vec2 uvOff;')
+  .replace('#include <uv_vertex>','#include <uv_vertex>\nvUv=vUv*0.1+uvOff;')};
+
+let G={},floor,capW,capC,body,frz,ring,tops=[],lift=[];
+const D=new T.Object3D(),col=new T.Color();
+const xz=s=>[-.5+G.P+(s.c+.5)*G.C,-.5+G.P+(s.r+.5)*G.C];
+
+function build(){
+  for(const o of bx.children.slice()){bx.remove(o);o.geometry.dispose()}
+  ax.clearRect(0,0,AT.width,AT.height);
+  const P=.022,C=(1-2*P)/N,H=.27,DH=H*.82,ch=Math.min(C*.5,H*.3),top=H*1.02,cb=top-ch,d=C*.84;
+  G={P,C,H,ch,top,cb,d,lift:H*1.25};
+  const add=(geo,mat,x,y,z,cast=true)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;bx.add(m);return m};
+  const fb=new T.BoxGeometry(1,H,P),sb=new T.BoxGeometry(P,H,1-2*P);
+  add(fb,card,0,H/2,.5-P/2);add(fb.clone(),card,0,H/2,-.5+P/2);
+  add(sb,card,.5-P/2,H/2,0);add(sb.clone(),card,-.5+P/2,H/2,0);
+  floor=add(new T.BoxGeometry(1-2*P,.004,1-2*P),inner,0,.002,0);
+  add(new T.PlaneGeometry(.3,.075),labM,.2,H*.5,.5+.001,false);
+  const th=.0035;
+  // dividers: two instanced meshes instead of 2×(N−1) separate ones
+  const dvx=new T.InstancedMesh(new T.BoxGeometry(1-2*P,DH,th),inner,N-1),dvz=new T.InstancedMesh(new T.BoxGeometry(th,DH,1-2*P),inner,N-1);
+  for(let i=1;i<N;i++){const o=-.5+P+i*C;
+    D.position.set(0,DH/2,o);D.scale.setScalar(1);D.updateMatrix();dvx.setMatrixAt(i-1,D.matrix);
+    D.position.set(o,DH/2,0);D.updateMatrix();dvz.setMatrixAt(i-1,D.matrix)}
+  for(const m of [dvx,dvz]){m.castShadow=m.receiveShadow=true;bx.add(m)}
+
+  const n=samples.length;
+  // every batch carries per-tube colours from the start: r128 compiles a material's shader once, so a batch
+  // first drawn without them (an empty box) would keep every later cap and rim white
+  const mk=(geo,mat,cast)=>{const m=new T.InstancedMesh(geo,mat,Math.max(n,1));m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(Math.max(n,1)*3).fill(1),3);m.count=n;m.castShadow=cast;m.receiveShadow=true;bx.add(m);return m};
+  capW=mk(new T.CylinderGeometry(d/2,d/2,ch*.66,24,1,true),capWM,true);
+  capC=mk(new T.CylinderGeometry(d/2*1.01,d/2*1.01,ch*.34,24,1,true),capCM,true);
+  const rb=d*.38,L=cb-.004,V=(a,b)=>new T.Vector2(a,b);
+  body=mk(new T.LatheGeometry([V(0,0),V(rb*.45,L*.05),V(rb,L*.16),V(rb,L)],16),bodyM,false);
+  frz=mk(new T.LatheGeometry([V(0,L*.01),V(rb*.42,L*.055),V(rb*.92,L*.16),V(rb*.92,L*.42),V(0,L*.42)],16),frzM,false);
+  ring=mk(new T.RingGeometry(d/2*.84,d/2*1.01,32).rotateX(-Math.PI/2),ringM,false);
+  const tg=new T.CircleGeometry(d/2*.845,32).rotateX(-Math.PI/2);
+  tg.setAttribute('uvOff',new T.InstancedBufferAttribute(new Float32Array(n?samples.flatMap(s=>[s.c/10,1-(s.r+1)/10]):[0,0]),2));
+  tops=mk(tg,topM,false);
+
+  lift=samples.map(()=>0);
+  samples.forEach((s,i)=>{place(i,0);tint(i)});
+  drawAll();reshade();
+}
+
+// px/pz2 override the slot position (used while a tube glides to a new slot)
+function place(i,y,hide,px,pz2){
+  const [x0,z0]=xz(samples[i]),x=px??x0,z=pz2??z0,k=hide?1e-4:1;
+  for(const [m,yy] of [[capW,G.cb+G.ch*.33],[capC,G.cb+G.ch*.83],[body,.004],[frz,.004],[ring,G.top+.0006],[tops,G.top+.0007]]){
+    D.position.set(x,yy+y,z);D.scale.setScalar(k);D.updateMatrix();m.setMatrixAt(i,D.matrix);m.instanceMatrix.needsUpdate=true;
+  }
+}
+function tint(i){
+  const s=samples[i],c=s.dim?'#9a9c9d':s.color;
+  capC.setColorAt(i,col.set(c));ring.setColorAt(i,col);
+  capW.setColorAt(i,col.set(s.dim?'#a7a9aa':'#ffffff'));tops.setColorAt(i,col.set(s.dim?'#9fa3a5':'#ffffff'));
+  for(const m of [capC,ring,capW,tops])m.instanceColor.needsUpdate=true;
+}
+
+/* camera: rx = tilt from straight above, rz = turn of the box */
+let dist=4;
+function fit(){
+  const w=scene.clientWidth,h=scene.clientHeight;if(!w||!h)return;
+  R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();
+  const v=Math.tan(15*Math.PI/180);
+  dist=Math.max(.6/(v*cam.aspect),.58/v);
+  view();
+}
+let zoom=1,tx=0,tz=0;
+function view(){
+  // the box and its light stay still (so baked shadows stay valid); the camera orbits around it
+  const e=(90-rx)*Math.PI/180,a=rz*Math.PI/180,ty=G.H*.35,r=dist/zoom,hc=r*Math.cos(e);
+  cam.position.set(tx+hc*Math.sin(a),ty+r*Math.sin(e),tz+hc*Math.cos(a));cam.lookAt(tx,ty,tz);need();
+}
+new ResizeObserver(fit).observe(scene);
+
+function render(){
+  build();fit();search();
+  $('cnt').textContent=samples.length+' of '+N*N+' slots used';
+  $('n9').setAttribute('aria-pressed',N===9);$('n10').setAttribute('aria-pressed',N===10);
+}
+
+function search(){
+  const q=$('q').value.trim().toLowerCase();
+  samples.forEach((s,i)=>{const dim=!!q&&!(s.name+' '+s.k+' '+s.type+' '+s.pos).toLowerCase().includes(q);if(dim!==!!s.dim){s.dim=dim;tint(i)}});
+  need();
+}
+$('q').addEventListener('input',search);
+
+for(const b of document.querySelectorAll('.seg button'))b.addEventListener('click',()=>{
+  const n=+b.dataset.n;if(n===N||cur||moving)return;
+  const out=samples.filter(s=>s.r>=n||s.c>=n);
+  if(out.length)return toast('Move '+out.length+' samples out of row J / column 10 first');
+  N=n;store.set('n',N);render();
+  if(db)api.size(n).catch(werr);
+});
+
+/* tap picking */
+const ray=new T.Raycaster(),mp=new T.Vector2();
+function pick(x,y){
+  const b=R.domElement.getBoundingClientRect();
+  mp.set((x-b.left)/b.width*2-1,-(y-b.top)/b.height*2+1);
+  ray.setFromCamera(mp,cam);
+  const h=ray.intersectObjects([tops,ring,capW,capC,body,floor],false)[0];
+  if(!h)return null;
+  if(h.object!==floor)return h.instanceId;
+  const p=grp.worldToLocal(h.point.clone()),c=Math.floor((p.x+.5-G.P)/G.C),r=Math.floor((p.z+.5-G.P)/G.C);
+  return r>=0&&c>=0&&r<N&&c<N?ROWS[r]+(c+1):null;
+}
+
+/* drag to turn, tap to open */
+/* one finger: turn and tilt · two fingers: pinch to zoom, move to pan · double-tap: reset view */
+const pts=new Map(),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+let d=null,pz=null,lastTap=0;
+const two=()=>{const [a,b]=[...pts.values()];return{s:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+scene.addEventListener('gesturestart',e=>e.preventDefault());
+scene.addEventListener('pointerdown',e=>{
+  if(cur||busy)return;
+  scene.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===1)d={x:e.clientX,y:e.clientY,rx,rz,m:false};
+  else if(pts.size===2){d=null;pz={...two(),z0:zoom,tx,tz}}
+});
+scene.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId))return;
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pz&&pts.size>=2){
+    const t=two(),e2=(90-rx)*Math.PI/180;
+    zoom=cl(pz.z0*t.s/pz.s,1,3.5);
+    const wpp=2*dist/zoom*Math.tan(15*Math.PI/180)/scene.clientHeight,lim=.5*(1-1/zoom)+.05;
+    // finger movement in screen terms, turned into ground directions for the current camera angle
+    const a=rz*Math.PI/180,sx=-(t.x-pz.x)*wpp,sz=-(t.y-pz.y)*wpp/Math.sin(e2);
+    tx=cl(pz.tx+sx*Math.cos(a)+sz*Math.sin(a),-lim,lim);tz=cl(pz.tz-sx*Math.sin(a)+sz*Math.cos(a),-lim,lim);
+    if(zoom===1)tx=tz=0;
+    view();return;
+  }
+  if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;
+  if(!d.m&&Math.hypot(dx,dy)>7)d.m=true;
+  if(d.m){rz=cl(d.rz-dx*.25,-30,30);rx=cl(d.rx-dy*.2,20,58);view()}
+});
+const lift_=e=>{
+  pts.delete(e.pointerId);
+  if(e.type==='pointerup'&&d&&!d.m&&!pz){
+    const h=pick(d.x,d.y);
+    if(moving){
+      if(typeof h==='number'){h===moving.i?moveEnd():toast('That slot is taken')}
+      else if(h){samples.some(s=>s.pos===h)?(samples[moving.i].pos===h?moveEnd():toast('That slot is taken')):moveTo(h)}
+    }
+    else if(typeof h==='number')openT(h);
+    else{const now=performance.now();if(now-lastTap<320&&zoom>1){zoom=1;tx=tz=0;view()}else if(h&&zoom===1){const i=samples.findIndex(s=>s.pos===h);i>=0?openT(i):openNew(h)}lastTap=now}
+  }
+  if(pts.size<2)pz=null;
+  if(!pts.size)d=null;
+};
+scene.addEventListener('pointerup',lift_);scene.addEventListener('pointercancel',lift_);
+
+/* screen rectangle of a cap top, for the hand-off to the detail tube */
+function rectOf(i){
+  const [x,z]=xz(samples[i]);
+  grp.updateMatrixWorld();cam.updateMatrixWorld();
+  const p=grp.localToWorld(new T.Vector3(x,G.top+lift[i],z));
+  const right=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0).multiplyScalar(G.d/2);
+  const b=R.domElement.getBoundingClientRect();
+  const sc=v=>{v.project(cam);return[(v.x+1)/2*b.width+b.left,(1-v.y)/2*b.height+b.top]};
+  const [cx,cy]=sc(p.clone()),[ex]=sc(p.clone().add(right)),w=Math.abs(ex-cx)*2;
+  return{left:cx-w/2,top:cy-w/2,width:w,height:w};
+}
+
+function fly(r,back){
+  hero.getAnimations().forEach(a=>a.cancel());
+  const f=hero.getBoundingClientRect();
+  const k=r.width/(f.width*.66);
+  const from='translate('+(r.left+r.width/2-(f.left+f.width/2))+'px,'+(r.top+r.height/2-(f.top+f.height*.1))+'px) scale('+k+')';
+  const kf=[{transform:from,opacity:.5},{transform:'none',opacity:1}];
+  if(back)kf.reverse();
+  return hero.animate(kf,{duration:RM?0:back?380:480,easing:back?'cubic-bezier(.5,0,.75,0)':'cubic-bezier(.2,.8,.2,1)',fill:'forwards'}).finished.catch(()=>{});
+}
+
+/* sheet: view mode shows a sample, form mode adds or edits one */
+const F=f=>$('f-'+f);
+let draft=null,rmArm=0;
+const swatches=c=>{$('sw').innerHTML=COLS.map(([n,v])=>'<button type="button" style="--c:'+v+'" data-c="'+v+'" aria-label="'+n+'" aria-pressed="'+(v===c)+'"></button>').join('')};
+function mode(m){$('vw').hidden=m!=='view';$('fm').hidden=m!=='form';$('lg').hidden=m!=='log';$('cc').hidden=m==='log';sheet.classList.toggle('tall',m!=='view')}
+function fill(s){
+  $('nm').textContent=s.name||'Unnamed sample';
+  $('sub').textContent=s.id+' · position '+s.pos;
+  hero.style.setProperty('--col',s.color);
+  $('hk').textContent=s.k;$('hn').textContent=s.num?'#'+s.num:'';$('hp').textContent=s.pos;
+  $('dl').innerHTML=[['Type',s.type],['Frozen',fmtD(s.date)],['Amount',s.amt],['Volume',s.vol],['Medium',s.med],['Passage',s.pass],['Owner',s.owner],['Notes',s.note],['Last change',s.upd?fmtT(s.upd)+(s.by?' · '+s.by:''):'']]
+    .map(([a,b])=>'<dt>'+esc(a)+'</dt><dd>'+esc(b||'—')+'</dd>').join('');
+  swatches(s.color);$('rm').textContent='Remove';rmArm=0;mode('view');
+  history(s.pos);
+}
+function showForm(s){
+  draft={...s};
+  for(const f of FIELDS)if(f!=='color')F(f).value=s[f]||'';
+  swatches(draft.color);mode('form');
+}
+
+/* change log: written by the database on every add, edit, move and remove */
+const VERB={added:'added',edited:'edited',moved:'moved',removed:'removed'};
+function line(r,withLabel){
+  const s=r.after||r.before||{},lab=withLabel?((s.k||s.name||'a sample')+(s.num?' #'+s.num:'')+' '):'';
+  const where=r.action==='moved'?(r.old_pos||'?')+' → '+r.pos:r.pos;
+  const v=VERB[r.action]||r.action;return '<li><span>'+esc(v[0].toUpperCase()+v.slice(1)+' '+lab+where)+'</span><time>'+esc(fmtT(r.changed_at))+'</time></li>';
+}
+async function history(pos){
+  const el=$('hi');el.innerHTML='';
+  if(!db||!POS.test(pos))return;
+  try{
+    const rows=await q(db.from('changes').select('changed_at,action,pos,old_pos').eq('box',BOX).or('pos.eq.'+pos+',old_pos.eq.'+pos).order('changed_at',{ascending:false}).limit(8));
+    if(cur&&cur.s&&cur.s.pos===pos)el.innerHTML=rows.map(r=>line(r,false)).join('')||'<li>No changes yet</li>';
+  }catch{el.innerHTML='<li>History can’t be loaded right now</li>'}
+}
+$('lgb').addEventListener('click',async()=>{
+  if(busy||cur||moving)return;
+  cur={empty:true,log:true};
+  $('nm').textContent='Change log';$('sub').textContent=BOX+' · latest 50 changes';
+  $('lg').innerHTML='<li>Loading…</li>';mode('log');
+  veil.classList.add('on');sheet.classList.add('on');
+  if(!db){$('lg').innerHTML='<li>Database not connected</li>';return}
+  try{
+    const rows=await q(db.from('changes').select('changed_at,action,pos,old_pos,before,after').eq('box',BOX).order('changed_at',{ascending:false}).limit(50));
+    $('lg').innerHTML=rows.map(r=>line(r,true)).join('')||'<li>No changes yet</li>';
+  }catch{$('lg').innerHTML='<li>The log can’t be loaded right now</li>'}
+});
+function openNew(pos){
+  if(!db)return toast(pos+' is empty');
+  if(busy||cur)return;cur={pos,empty:true};
+  $('nm').textContent='New sample';$('sub').textContent=BOX+' · position '+pos;
+  showForm({pos,color:COLS[5][1],date:today()});
+  veil.classList.add('on');sheet.classList.add('on');
+  setTimeout(()=>F('name').focus({preventScroll:true}),380);
+}
+function werr(e){const c=e&&e.code;toast(c==='23505'?'That slot is taken':c==='23514'?'A field is too long or not valid':'Could not save. Check the connection and try again.')}
+
+$('ed').addEventListener('click',()=>{if(cur&&!cur.empty)showForm(cur.s)});
+$('cn').addEventListener('click',()=>{if(!cur)return;cur.empty?closeT():fill(cur.s)});
+$('fm').addEventListener('submit',async e=>{
+  e.preventDefault();if(!db||!cur)return;
+  const o={pos:cur.empty?cur.pos:cur.s.pos};
+  for(const f of FIELDS)o[f]=f==='color'?draft.color:F(f).value.trim();
+  if(!o.name){F('name').focus();return toast('Give the sample a name')}
+  try{await(cur.empty?api.add(o):api.edit(o.pos,o))}catch(err){return werr(err)}
+  reload();
+  if(cur.empty)return closeT();
+  cur.s=Object.assign(samples[cur.i],toS(o.pos,{...o,updated_at:new Date().toISOString(),edited_by:myEmail}));fill(cur.s);toast('Saved');
+});
+$('rm').addEventListener('click',async()=>{
+  if(!cur||cur.empty||!db)return;
+  if(Date.now()-rmArm>3000){rmArm=Date.now();$('rm').textContent='Tap again to remove';setTimeout(()=>{$('rm').textContent='Remove'},3000);return}
+  rmArm=0;
+  try{await api.remove(cur.s.pos)}catch(err){return werr(err)}
+  reload();closeT(true);
+});
+
+/* move: the tube stays lifted, free slots light up green, tap one and the tube glides there */
+let moving=null,marks=null;
+const markM=new T.MeshBasicMaterial({color:0x30a46c,transparent:true,opacity:.4,depthWrite:false});
+function showMarks(on){
+  if(marks){bx.remove(marks);marks.geometry.dispose();marks=null}
+  if(!on)return;
+  const used=new Set(samples.map(s=>s.pos)),free=[];
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!used.has(ROWS[r]+(c+1)))free.push([r,c]);
+  if(!free.length)return;
+  marks=new T.InstancedMesh(new T.PlaneGeometry(G.C*.86,G.C*.86).rotateX(-Math.PI/2),markM,free.length);
+  free.forEach(([r,c],j)=>{D.position.set(-.5+G.P+(c+.5)*G.C,.006,-.5+G.P+(r+.5)*G.C);D.scale.setScalar(1);D.updateMatrix();marks.setMatrixAt(j,D.matrix)});
+  bx.add(marks);
+}
+$('mvb').addEventListener('click',async()=>{
+  if(!cur||cur.empty||busy||!db)return;busy=true;
+  const {i,s}=cur;
+  if(samples.length>=N*N){busy=false;return toast('No free slot in this box')}
+  sheet.style.transition='';sheet.style.transform='';
+  sheet.classList.remove('on');veil.classList.remove('on');
+  await fly(rectOf(i),true);
+  hero.hidden=true;hero.getAnimations().forEach(a=>a.cancel());
+  place(i,lift[i]);
+  cur=null;moving={i};busy=false;
+  showMarks(true);need();
+  $('mvt').textContent='Tap a free slot for '+(s.k||s.name)+(s.num?' #'+s.num:'');
+  $('mv').hidden=false;
+});
+async function moveEnd(){
+  if(!moving||busy)return;busy=true;const i=moving.i;
+  $('mv').hidden=true;showMarks(false);
+  await anim(320,k=>{lift[i]=G.lift*(1-k);place(i,lift[i])});reshade();need();
+  moving=null;busy=false;flush();
+}
+$('mvc').addEventListener('click',moveEnd);
+async function moveTo(pos){
+  if(!moving||busy)return;busy=true;
+  const i=moving.i,s=samples[i],from=s.pos,[x0,z0]=xz(s);
+  const r=ROWS.indexOf(pos[0]),c=+pos.slice(1)-1,x1=-.5+G.P+(c+.5)*G.C,z1=-.5+G.P+(r+.5)*G.C;
+  $('mv').hidden=true;showMarks(false);
+  await anim(420,k=>place(i,lift[i],false,x0+(x1-x0)*k,z0+(z1-z0)*k));
+  // one update of the row's position: it either moves completely or not at all
+  let ok=true;
+  try{await api.move(from,pos)}catch(err){ok=false;werr(err)}
+  if(!ok)await anim(420,k=>place(i,lift[i],false,x1+(x0-x1)*k,z1+(z0-z1)*k));
+  else Object.assign(s,{pos,r,c,id:BOX+'-'+pos});
+  await anim(320,k=>{lift[i]=G.lift*(1-k);place(i,lift[i])});reshade();need();
+  if(ok){toast('Moved to '+pos);reload()}
+  moving=null;busy=false;flush();
+}
+
+async function openT(i){
+  if(busy)return;busy=true;const s=samples[i];cur={i,s};
+  fill(s);
+  await anim(320,k=>{lift[i]=G.lift*k;place(i,lift[i])});reshade();
+  const r=rectOf(i);
+  place(i,lift[i],true);need();
+  hero.hidden=false;
+  veil.classList.add('on');sheet.classList.add('on');
+  await fly(r,false);
+  busy=false;$('x').focus({preventScroll:true});
+}
+
+async function closeT(gone){
+  if(busy||!cur)return;busy=true;
+  sheet.style.transition='';sheet.style.transform='';
+  sheet.classList.remove('on');veil.classList.remove('on');
+  if(cur.empty){await new Promise(r=>setTimeout(r,RM?0:380))}
+  else if(gone===true){
+    // removed: the detail tube fades out and the box tube stays hidden until the database confirms
+    await hero.animate([{opacity:1},{opacity:0}],{duration:RM?0:250,fill:'forwards'}).finished.catch(()=>{});
+    hero.hidden=true;hero.getAnimations().forEach(a=>a.cancel());
+  }else{
+    const i=cur.i;
+    await fly(rectOf(i),true);
+    hero.hidden=true;hero.getAnimations().forEach(a=>a.cancel());
+    place(i,lift[i]);need();
+    await anim(320,k=>{lift[i]=G.lift*(1-k);place(i,lift[i])});reshade();need();
+  }
+  cur=null;busy=false;mode('view');flush();
+}
+veil.addEventListener('click',closeT);
+$('x').addEventListener('click',closeT);
+addEventListener('keydown',e=>{if(e.key==='Escape')moving?moveEnd():closeT()});
+
+$('sw').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b||!cur)return;
+  const c=b.dataset.c;
+  for(const x of $('sw').children)x.setAttribute('aria-pressed',x===b);
+  if(!$('fm').hidden){draft.color=c;if(!cur.empty)hero.style.setProperty('--col',c);return}
+  const s=cur.s;if(!db||s.color===c)return;
+  s.color=c;tint(cur.i);hero.style.setProperty('--col',c);need();
+  try{await api.color(s.pos,c);reload()}catch(err){werr(err)}
+});
+
+/* load and follow the saved samples */
+let db=null,pending=null,reload=()=>{};
+const status=t=>{$('st').textContent=t};
+let myEmail='';
+const q=async p=>{const {data,error}=await p;if(error)throw error;return data};
+// the database stamps the time of every change and writes the log itself
+const api={
+  add:o=>q(db.from('samples').insert({...o,box:BOX})),
+  edit:(pos,o)=>q(db.from('samples').update(o).eq('box',BOX).eq('pos',pos)),
+  color:(pos,c)=>q(db.from('samples').update({color:c}).eq('box',BOX).eq('pos',pos)),
+  move:(from,to)=>q(db.from('samples').update({pos:to}).eq('box',BOX).eq('pos',from)),
+  remove:pos=>q(db.from('samples').delete().eq('box',BOX).eq('pos',pos)),
+  size:n=>q(db.from('box').update({n}).eq('id',BOX))
+};
+let shape='';
+function flush(){
+  if(!pending||cur||busy||moving)return;
+  samples=pending;pending=null;
+  if(samples.some(s=>s.r>=N||s.c>=N))N=10;
+  // same tubes and labels (e.g. only a colour or note changed): recolour in place, no rebuild or texture upload
+  const sh=N+'|'+samples.map(s=>s.pos+'\u0001'+s.k+'\u0001'+s.num).join('\u0002');
+  if(sh===shape&&capC){samples.forEach((s,i)=>tint(i));search();need();return}
+  shape=sh;render();
+}
+(async()=>{
+  if(!window.supabase||SB_URL.startsWith('__')){status('The sample database is not connected.');return}
+  // no sign-in: the page link is the key, so nothing is stored about who is using it
+  db=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});
+  start();
+})();
+
+async function start(){
+  status('Loading samples…');
+  const load=async()=>{
+    try{
+      const rows=await q(db.from('samples').select('*').eq('box',BOX));
+      const list=rows.filter(r=>POS.test(r.pos)).map(r=>toS(r.pos,r));
+      status(list.length?'':'Empty box. Tap a slot to add a sample.');
+      pending=list;flush();
+    }catch{status('Samples can’t be loaded right now. Check the connection.')}
+  };
+  const loadBox=async()=>{
+    try{const r=await q(db.from('box').select('n').eq('id',BOX).maybeSingle());const n=r&&r.n;
+      if((n===9||n===10)&&n!==N){N=n;store.set('n',N);if(!cur&&!busy&&!moving)render()}}catch{}
+  };
+  reload=load;
+  await Promise.all([loadBox(),load()]);
+  // live: someone else's change reloads the box (coalesced, the list is at most 100 rows)
+  let t;const soon=()=>{clearTimeout(t);t=setTimeout(load,200)};
+  db.channel('cryobox').on('postgres_changes',{event:'*',schema:'public',table:'samples'},soon)
+    .on('postgres_changes',{event:'*',schema:'public',table:'box'},loadBox).subscribe();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+}
+
+/* swipe the sheet down to close */
+let g=null;
+$('grab').addEventListener('pointerdown',e=>{if(e.target.id==='x'||!cur)return;g={y:e.clientY,dy:0};$('grab').setPointerCapture(e.pointerId);sheet.style.transition='none'});
+$('grab').addEventListener('pointermove',e=>{if(!g)return;g.dy=Math.max(0,e.clientY-g.y);sheet.style.transform='translateY('+g.dy+'px)'});
+const drop=()=>{if(!g)return;const far=g.dy>90;g=null;sheet.style.transition='';if(far)closeT();else sheet.style.transform=''};
+$('grab').addEventListener('pointerup',drop);$('grab').addEventListener('pointercancel',drop);
+
+render();
+}
+}
+</script>
+</body>
+</html>
