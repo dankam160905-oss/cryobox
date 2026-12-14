@@ -263,6 +263,11 @@ topM.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader
   .replace('#include <uv_vertex>','#include <uv_vertex>\nvUv=vUv*0.1+uvOff;')};
 
 let G={},floor,capW,capC,body,frz,ring,tops=[],lift=[];
+// row letters and column numbers appear while the box is being turned or zoomed, and fade out after LAB_HOLD
+let LB=[],labOp=0,labT=0;
+const LAB_HOLD=2400;
+const setLab=o=>{labOp=o;for(const m of LB)m.material.opacity=o};
+function fadeLab(to){const from=labOp;if(from!==to)anim(260,k=>setLab(from+(to-from)*k))}
 const D=new T.Object3D(),col=new T.Color();
 const xz=s=>[-.5+G.P+(s.c+.5)*G.C,-.5+G.P+(s.r+.5)*G.C];
 
@@ -285,10 +290,12 @@ function build(){
   };
   const LW=.08;
   const nums=new T.Mesh(new T.PlaneGeometry(1,LW).rotateX(-Math.PI/2),strip(1024,80,g=>{for(let c=0;c<N;c++)g.fillText(String(c+1),(P+(c+.5)*C)*1024,42)}));
-  nums.position.set(0,.002,.5+LW*.62);
+  // at the height of the caps, not on the table, so perspective keeps each label in line with its row or column
+  nums.position.set(0,top+.002,.5+LW*.62);
   const lets=new T.Mesh(new T.PlaneGeometry(LW,1).rotateX(-Math.PI/2),strip(80,1024,g=>{for(let r=0;r<N;r++)g.fillText(ROWS[r],40,(P+(r+.5)*C)*1024)}));
-  lets.position.set(-.5-LW*.62,.002,0);
+  lets.position.set(-.5-LW*.62,top+.002,0);
   for(const m of [nums,lets]){m.userData.lab=1;bx.add(m)}
+  LB=[nums,lets];setLab(labOp);
   const th=.0035;
   // dividers: two instanced meshes instead of 2×(N−1) separate ones
   const dvx=new T.InstancedMesh(new T.BoxGeometry(1-2*P,DH,th),inner,N-1),dvz=new T.InstancedMesh(new T.BoxGeometry(th,DH,1-2*P),inner,N-1);
@@ -425,6 +432,9 @@ const lift_=e=>{
   if(!pts.size)d=null;
 };
 scene.addEventListener('pointerup',lift_);scene.addEventListener('pointercancel',lift_);
+scene.addEventListener('pointerdown',()=>{if(cur||busy)return;clearTimeout(labT);fadeLab(1)});
+const labLater=()=>{clearTimeout(labT);labT=setTimeout(()=>fadeLab(0),LAB_HOLD)};
+scene.addEventListener('pointerup',labLater);scene.addEventListener('pointercancel',labLater);
 
 /* screen rectangle of a cap top, for the hand-off to the detail tube */
 function rectOf(i){
