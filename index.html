@@ -168,7 +168,7 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('cryobox.'+k))?
 
 /* samples live in Supabase (table samples, one row per position); every change is logged by the database */
 // public, browser-safe values from Supabase → Project Settings → API (never the service_role key)
-const SB_URL='__SUPABASE_URL__',SB_KEY='__SUPABASE_ANON_KEY__';
+const SB_URL='https://wrdpfzvndrqqroewsyqv.supabase.co',SB_KEY='sb_publishable_XX1-o35xTx4XKUIce9NOXQ_dZvd0vcf';
 const COLS=[['Red','#e5484d'],['Orange','#f76b15'],['Yellow','#f5c400'],['Green','#30a46c'],['Teal','#12a594'],['Blue','#0090ff'],['Indigo','#3e63dd'],['Purple','#8e4ec6'],['Pink','#e93d82'],['Grey','#8b8d98']];
 const ROWS='ABCDEFGHIJ';
 const BOX='BOX-007',POS=/^[A-J](10|[1-9])$/;
