@@ -13,7 +13,7 @@
 html,body{height:100%;margin:0}
 body{background:radial-gradient(120% 75% at 50% 40%,var(--bg2),var(--bg) 80%);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 #app{height:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
-h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:800;white-space:nowrap}
 header p{margin:4px 0 0;color:var(--mute);font-size:14px}
 .row{display:flex;gap:10px;margin-top:14px}
 .seg{display:flex;flex:none;background:#ffffff59;border:1px solid #0000001a;border-radius:12px;padding:3px}
@@ -56,6 +56,9 @@ dd{margin:0;font-weight:600}
 #fm[hidden],#vw[hidden]{display:none}
 #fm label{display:grid;gap:4px;font-size:13px;font-weight:600;color:#557079}
 #fm input,#fm textarea{width:100%;font:16px Manrope,system-ui,sans-serif;color:var(--pink);background:#fff;border:1px solid #cdd6da;border-radius:10px;min-height:44px;padding:8px 10px}
+/* iPhone draws date fields wider than their column unless their native look is switched off */
+#fm input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left;line-height:26px}
+#fm input[type=date]::-webkit-date-and-time-value{text-align:left}
 #fm input:focus-visible,#fm textarea:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .act{display:flex;gap:10px;margin-top:16px}
@@ -66,7 +69,8 @@ dd{margin:0;font-weight:600}
 #mv{position:fixed;z-index:35;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 14px);max-width:408px;margin:0 auto;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:14px;padding:8px 8px 8px 16px;font-size:15px;font-weight:600;box-shadow:0 8px 24px #0005}
 #mv[hidden]{display:none}
 .ttl{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#lgb{flex:none;min-height:44px;border:1px solid #0000001a;border-radius:12px;background:#ffffff59;color:var(--ink);font:600 15px Manrope,system-ui,sans-serif;padding:0 14px;cursor:pointer}
+.hb{display:flex;gap:8px;flex:none}
+#lgb,#adb{flex:none;min-height:44px;border:1px solid #0000001a;border-radius:12px;background:#ffffff59;color:var(--ink);font:600 14px Manrope,system-ui,sans-serif;padding:0 11px;cursor:pointer;white-space:nowrap}
 .hh{margin-top:20px}
 .log{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:15px}
 .log[hidden],#cc[hidden]{display:none}
@@ -89,7 +93,7 @@ dd{margin:0;font-weight:600}
 <body>
 <div id="app">
   <header>
-    <div class="ttl"><h1>BOX-007</h1><button id="lgb">Change log</button></div>
+    <div class="ttl"><h1>BOX-007</h1><div class="hb"><button id="adb">+ Add</button><button id="lgb">Change log</button></div></div>
     <p>Liquid nitrogen · <span id="cnt"></span></p>
   </header>
   <div class="row">
@@ -412,7 +416,7 @@ scene.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId))return;
   pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pz&&pts.size>=2){
-    if(moving)return; // the top view is locked while picking a new slot
+    if(moving||adding)return; // the top view is locked while picking a slot
     const t=two(),e2=(90-rx)*Math.PI/180;
     zoom=cl(pz.z0*t.s/pz.s,1,3.5);
     const wpp=2*dist/zoom*Math.tan(15*Math.PI/180)/scene.clientHeight,lim=.5*(1-1/zoom)+.05;
@@ -424,13 +428,17 @@ scene.addEventListener('pointermove',e=>{
   }
   if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;
   if(!d.m&&Math.hypot(dx,dy)>7)d.m=true;
-  if(d.m&&!moving){rz=cl(d.rz-dx*.25,-30,30);rx=cl(d.rx-dy*.2,20,58);view()}
+  if(d.m&&!moving&&!adding){rz=cl(d.rz-dx*.25,-30,30);rx=cl(d.rx-dy*.2,20,58);view()}
 });
 const lift_=e=>{
   pts.delete(e.pointerId);
   if(e.type==='pointerup'&&d&&!d.m&&!pz){
     const h=pick(d.x,d.y);
-    if(moving){
+    if(adding){
+      if(typeof h==='number'||(h&&samples.some(s=>s.pos===h)))toast('That slot is taken');
+      else if(h)addAt(h);
+    }
+    else if(moving){
       if(typeof h==='number'){h===moving.i?moveEnd():toast('That slot is taken')}
       else if(h){samples.some(s=>s.pos===h)?(samples[moving.i].pos===h?moveEnd():toast('That slot is taken')):moveTo(h)}
     }
@@ -442,7 +450,7 @@ const lift_=e=>{
 };
 scene.addEventListener('pointerup',lift_);scene.addEventListener('pointercancel',lift_);
 scene.addEventListener('pointerdown',()=>{if(cur||busy)return;clearTimeout(labT);fadeLab(1)});
-const labLater=()=>{clearTimeout(labT);if(!moving)labT=setTimeout(()=>fadeLab(0),LAB_HOLD)};
+const labLater=()=>{clearTimeout(labT);if(!moving&&!adding&&!before)labT=setTimeout(()=>fadeLab(0),LAB_HOLD)};
 scene.addEventListener('pointerup',labLater);scene.addEventListener('pointercancel',labLater);
 
 /* screen rectangle of a cap top, for the hand-off to the detail tube */
@@ -521,7 +529,8 @@ function openNew(pos){
   $('nm').textContent='New sample';$('sub').textContent=BOX+' · position '+pos;
   showForm({pos,color:COLS[5][1],date:today()});
   veil.classList.add('on');sheet.classList.add('on');
-  setTimeout(()=>F('name').focus({preventScroll:true}),380);
+  // no autofocus: on iPhone it scrolls the form and opens the keyboard before you have seen it
+  $('fm').parentElement.scrollTop=0;
 }
 function werr(e){const c=e&&e.code;toast(c==='23505'?'That slot is taken':c==='23514'?'A field is too long or not valid':'Could not save. Check the connection and try again.')}
 
@@ -585,7 +594,34 @@ async function moveEnd(){
 }
 // after a move or a cancel, glide back to the angle and zoom from before the move
 async function backToView(){if(before){const b=before;before=null;await camTo(b,600)}}
-$('mvc').addEventListener('click',moveEnd);
+$('mvc').addEventListener('click',()=>adding?addEnd():moveEnd());
+
+/* add: same locked top view with labels and green free slots; tap one to open the new-sample form */
+let adding=false;
+$('adb').addEventListener('click',async()=>{
+  if(busy||cur||moving||adding)return;
+  if(!db)return toast('Open this page by scanning the box’s QR code');
+  if(samples.length>=N*N)return toast('No free slot in this box');
+  busy=true;adding=true;
+  before={rx,rz,zoom,tx,tz};clearTimeout(labT);fadeLab(1);
+  await camTo(TOP,550);
+  busy=false;
+  showMarks(true);need();
+  $('mvt').textContent='Tap a free slot for the new sample';
+  $('mv').hidden=false;
+});
+// leave add mode without adding: glide back to the earlier view
+async function addEnd(){
+  if(!adding||busy)return;busy=true;
+  $('mv').hidden=true;showMarks(false);need();
+  adding=false;await backToView();
+  busy=false;flush();labLater();
+}
+// a slot was picked: keep the top view while the form is open; closeT glides back afterwards
+function addAt(pos){
+  $('mv').hidden=true;showMarks(false);need();
+  adding=false;openNew(pos);
+}
 async function moveTo(pos){
   if(!moving||busy)return;busy=true;
   const i=moving.i,s=samples[i],from=s.pos,[x0,z0]=xz(s);
@@ -631,11 +667,13 @@ async function closeT(gone){
     place(i,lift[i]);need();
     await anim(320,k=>{lift[i]=G.lift*(1-k);place(i,lift[i])});reshade();need();
   }
+  // a form opened from "+ Add" returns to the view from before adding
+  if(before){await backToView();cur=null;busy=false;mode('view');flush();labLater();return}
   cur=null;busy=false;mode('view');flush();
 }
 veil.addEventListener('click',closeT);
 $('x').addEventListener('click',closeT);
-addEventListener('keydown',e=>{if(e.key==='Escape')moving?moveEnd():closeT()});
+addEventListener('keydown',e=>{if(e.key==='Escape')adding?addEnd():moving?moveEnd():closeT()});
 
 $('sw').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b||!cur)return;
@@ -663,7 +701,7 @@ const api={
 };
 let shape='';
 function flush(){
-  if(!pending||cur||busy||moving)return;
+  if(!pending||cur||busy||moving||adding)return;
   samples=pending;pending=null;
   if(samples.some(s=>s.r>=N||s.c>=N))N=10;
   // same tubes and labels (e.g. only a colour or note changed): recolour in place, no rebuild or texture upload
