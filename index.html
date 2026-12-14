@@ -449,7 +449,7 @@ function fill(s){
   $('dl').innerHTML=[['Type',s.type],['Frozen',fmtD(s.date)],['Amount',s.amt],['Volume',s.vol],['Medium',s.med],['Passage',s.pass],['Owner',s.owner],['Notes',s.note],['Last change',s.upd?fmtT(s.upd)+(s.by?' · '+s.by:''):'']]
     .map(([a,b])=>'<dt>'+esc(a)+'</dt><dd>'+esc(b||'—')+'</dd>').join('');
   swatches(s.color);$('rm').textContent='Remove';rmArm=0;mode('view');
-  history(s.pos);
+  loadHistory(s.pos);
 }
 function showForm(s){
   draft={...s};
@@ -464,7 +464,7 @@ function line(r,withLabel){
   const where=r.action==='moved'?(r.old_pos||'?')+' → '+r.pos:r.pos;
   const v=VERB[r.action]||r.action;return '<li><span>'+esc(v[0].toUpperCase()+v.slice(1)+' '+lab+where)+'</span><time>'+esc(fmtT(r.changed_at))+'</time></li>';
 }
-async function history(pos){
+async function loadHistory(pos){
   const el=$('hi');el.innerHTML='';
   if(!db||!POS.test(pos))return;
   try{
@@ -638,7 +638,9 @@ function flush(){
   // not in this code, so the public code plus the public Supabase key give nobody access without the QR code.
   // It is kept on this phone and then wiped from the address bar, so screenshots or shared links don't carry it.
   const hk=/[#&]k=([A-Za-z0-9_-]{16,64})/.exec(location.hash);
-  if(hk){store.set('key',hk[1]);history.replaceState(null,'',location.pathname+location.search)}
+  if(hk){store.set('key',hk[1]);window.history.replaceState(null,'',location.pathname+location.search)}
+  // a new QR link opened in a tab that already shows the page only changes the #: reload so it is read
+  addEventListener('hashchange',()=>{if(/[#&]k=/.test(location.hash))location.reload()});
   const KEY=store.get('key','');
   if(!KEY){status('Open this page by scanning the box’s QR code.');return}
   db=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false},global:{headers:{'x-box-key':KEY}}});
