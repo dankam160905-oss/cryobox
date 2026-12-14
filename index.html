@@ -267,7 +267,7 @@ const D=new T.Object3D(),col=new T.Color();
 const xz=s=>[-.5+G.P+(s.c+.5)*G.C,-.5+G.P+(s.r+.5)*G.C];
 
 function build(){
-  for(const o of bx.children.slice()){bx.remove(o);o.geometry.dispose()}
+  for(const o of bx.children.slice()){bx.remove(o);o.geometry.dispose();if(o.userData.lab){o.material.map.dispose();o.material.dispose()}}
   ax.clearRect(0,0,AT.width,AT.height);
   const P=.022,C=(1-2*P)/N,H=.27,DH=H*.82,ch=Math.min(C*.5,H*.3),top=H*1.02,cb=top-ch,d=C*.84;
   G={P,C,H,ch,top,cb,d,lift:H*1.25};
@@ -277,6 +277,18 @@ function build(){
   add(sb,card,.5-P/2,H/2,0);add(sb.clone(),card,-.5+P/2,H/2,0);
   floor=add(new T.BoxGeometry(1-2*P,.004,1-2*P),inner,0,.002,0);
   add(new T.PlaneGeometry(.3,.075),labM,.2,H*.5,.5+.001,false);
+  // row letters down the left side and column numbers along the front, printed on the table like a chessboard
+  const strip=(w,h,draw)=>{
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d');
+    g.fillStyle='#2b3133';g.font='800 '+Math.min(w,h)*.62+'px Manrope,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';draw(g);
+    const t=new T.CanvasTexture(cv);t.anisotropy=4;return new T.MeshBasicMaterial({map:t,transparent:true,depthWrite:false});
+  };
+  const LW=.08;
+  const nums=new T.Mesh(new T.PlaneGeometry(1,LW).rotateX(-Math.PI/2),strip(1024,80,g=>{for(let c=0;c<N;c++)g.fillText(String(c+1),(P+(c+.5)*C)*1024,42)}));
+  nums.position.set(0,.002,.5+LW*.62);
+  const lets=new T.Mesh(new T.PlaneGeometry(LW,1).rotateX(-Math.PI/2),strip(80,1024,g=>{for(let r=0;r<N;r++)g.fillText(ROWS[r],40,(P+(r+.5)*C)*1024)}));
+  lets.position.set(-.5-LW*.62,.002,0);
+  for(const m of [nums,lets]){m.userData.lab=1;bx.add(m)}
   const th=.0035;
   // dividers: two instanced meshes instead of 2×(N−1) separate ones
   const dvx=new T.InstancedMesh(new T.BoxGeometry(1-2*P,DH,th),inner,N-1),dvz=new T.InstancedMesh(new T.BoxGeometry(th,DH,1-2*P),inner,N-1);
@@ -324,7 +336,7 @@ function fit(){
   const w=scene.clientWidth,h=scene.clientHeight;if(!w||!h)return;
   R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();
   const v=Math.tan(15*Math.PI/180);
-  dist=Math.max(.6/(v*cam.aspect),.58/v);
+  dist=Math.max(.68/(v*cam.aspect),.62/v); // room for the letters and numbers beside the box
   view();
 }
 let zoom=1,tx=0,tz=0;
