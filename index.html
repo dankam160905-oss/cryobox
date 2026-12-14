@@ -165,6 +165,14 @@ dd{margin:0;font-weight:600}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 {
+// Phones may reuse a saved copy of this page for up to 10 minutes, and the QR link never changes.
+// So on every open, fetch the published page past the cache; if its VERSION differs, switch to it.
+// (Runs after the box key from the QR link is saved, so nothing is lost by switching.)
+const VERSION='1.1.1';
+fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
+  const m=/const VERSION='([^']+)'/.exec(t);
+  if(m&&m[1]!==VERSION&&new URLSearchParams(location.search).get('v')!==m[1])location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));
+}).catch(()=>{});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
