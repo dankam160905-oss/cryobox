@@ -634,13 +634,24 @@ function flush(){
 }
 (async()=>{
   if(!window.supabase||SB_URL.startsWith('__')){status('The sample database is not connected.');return}
-  // no sign-in: the page link is the key, so nothing is stored about who is using it
-  db=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});
+  // The box key arrives after the # of the QR link. Browsers never send that part to any server, and it is
+  // not in this code, so the public code plus the public Supabase key give nobody access without the QR code.
+  // It is kept on this phone and then wiped from the address bar, so screenshots or shared links don't carry it.
+  const hk=/[#&]k=([A-Za-z0-9_-]{16,64})/.exec(location.hash);
+  if(hk){store.set('key',hk[1]);history.replaceState(null,'',location.pathname+location.search)}
+  const KEY=store.get('key','');
+  if(!KEY){status('Open this page by scanning the box’s QR code.');return}
+  db=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false},global:{headers:{'x-box-key':KEY}}});
   start();
 })();
 
 async function start(){
   status('Loading samples…');
+  // without a valid key the database shows nothing at all, so the box row missing means a wrong key
+  try{
+    const r=await q(db.from('box').select('n').eq('id',BOX).maybeSingle());
+    if(!r){store.set('key','');status('This QR link is not valid. Scan the box’s QR code again.');return}
+  }catch{status('Samples can’t be loaded right now. Check the connection.');return}
   const load=async()=>{
     try{
       const rows=await q(db.from('samples').select('*').eq('box',BOX));
@@ -655,11 +666,8 @@ async function start(){
   };
   reload=load;
   await Promise.all([loadBox(),load()]);
-  // live: someone else's change reloads the box (coalesced, the list is at most 100 rows)
-  let t;const soon=()=>{clearTimeout(t);t=setTimeout(load,200)};
-  db.channel('cryobox').on('postgres_changes',{event:'*',schema:'public',table:'samples'},soon)
-    .on('postgres_changes',{event:'*',schema:'public',table:'box'},loadBox).subscribe();
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+  // live push can't check the key, so instead the box refreshes when the page comes back into view
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadBox();load()}});
 }
 
 /* swipe the sheet down to close */
