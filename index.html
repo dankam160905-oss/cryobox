@@ -352,6 +352,14 @@ function view(){
   const e=(90-rx)*Math.PI/180,a=rz*Math.PI/180,ty=G.H*.35,r=dist/zoom,hc=r*Math.cos(e);
   cam.position.set(tx+hc*Math.sin(a),ty+r*Math.sin(e),tz+hc*Math.cos(a));cam.lookAt(tx,ty,tz);need();
 }
+// glide the camera to another angle, zoom and pan
+function camTo(t,ms){
+  const f={rx,rz,zoom,tx,tz};
+  return anim(ms,k=>{rx=f.rx+(t.rx-f.rx)*k;rz=f.rz+(t.rz-f.rz)*k;zoom=f.zoom+(t.zoom-f.zoom)*k;tx=f.tx+(t.tx-f.tx)*k;tz=f.tz+(t.tz-f.tz)*k;view()});
+}
+// straight down, row A at the top (0.5° short of vertical keeps the camera's up direction defined)
+const TOP={rx:.5,rz:0,zoom:1,tx:0,tz:0};
+let before=null;
 new ResizeObserver(fit).observe(scene);
 
 function render(){
@@ -404,6 +412,7 @@ scene.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId))return;
   pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pz&&pts.size>=2){
+    if(moving)return; // the top view is locked while picking a new slot
     const t=two(),e2=(90-rx)*Math.PI/180;
     zoom=cl(pz.z0*t.s/pz.s,1,3.5);
     const wpp=2*dist/zoom*Math.tan(15*Math.PI/180)/scene.clientHeight,lim=.5*(1-1/zoom)+.05;
@@ -415,7 +424,7 @@ scene.addEventListener('pointermove',e=>{
   }
   if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;
   if(!d.m&&Math.hypot(dx,dy)>7)d.m=true;
-  if(d.m){rz=cl(d.rz-dx*.25,-30,30);rx=cl(d.rx-dy*.2,20,58);view()}
+  if(d.m&&!moving){rz=cl(d.rz-dx*.25,-30,30);rx=cl(d.rx-dy*.2,20,58);view()}
 });
 const lift_=e=>{
   pts.delete(e.pointerId);
@@ -433,7 +442,7 @@ const lift_=e=>{
 };
 scene.addEventListener('pointerup',lift_);scene.addEventListener('pointercancel',lift_);
 scene.addEventListener('pointerdown',()=>{if(cur||busy)return;clearTimeout(labT);fadeLab(1)});
-const labLater=()=>{clearTimeout(labT);labT=setTimeout(()=>fadeLab(0),LAB_HOLD)};
+const labLater=()=>{clearTimeout(labT);if(!moving)labT=setTimeout(()=>fadeLab(0),LAB_HOLD)};
 scene.addEventListener('pointerup',labLater);scene.addEventListener('pointercancel',labLater);
 
 /* screen rectangle of a cap top, for the hand-off to the detail tube */
@@ -558,7 +567,11 @@ $('mvb').addEventListener('click',async()=>{
   await fly(rectOf(i),true);
   hero.hidden=true;hero.getAnimations().forEach(a=>a.cancel());
   place(i,lift[i]);
-  cur=null;moving={i};busy=false;
+  cur=null;moving={i};
+  // remember the current view, then glide to the locked top view with the labels on
+  before={rx,rz,zoom,tx,tz};clearTimeout(labT);fadeLab(1);
+  await camTo(TOP,550);
+  busy=false;
   showMarks(true);need();
   $('mvt').textContent='Tap a free slot for '+(s.k||s.name)+(s.num?' #'+s.num:'');
   $('mv').hidden=false;
@@ -567,8 +580,11 @@ async function moveEnd(){
   if(!moving||busy)return;busy=true;const i=moving.i;
   $('mv').hidden=true;showMarks(false);
   await anim(320,k=>{lift[i]=G.lift*(1-k);place(i,lift[i])});reshade();need();
-  moving=null;busy=false;flush();
+  await backToView();
+  moving=null;busy=false;flush();labLater();
 }
+// after a move or a cancel, glide back to the angle and zoom from before the move
+async function backToView(){if(before){const b=before;before=null;await camTo(b,600)}}
 $('mvc').addEventListener('click',moveEnd);
 async function moveTo(pos){
   if(!moving||busy)return;busy=true;
@@ -583,7 +599,8 @@ async function moveTo(pos){
   else Object.assign(s,{pos,r,c,id:BOX+'-'+pos});
   await anim(320,k=>{lift[i]=G.lift*(1-k);place(i,lift[i])});reshade();need();
   if(ok){toast('Moved to '+pos);reload()}
-  moving=null;busy=false;flush();
+  await backToView();
+  moving=null;busy=false;flush();labLater();
 }
 
 async function openT(i){
