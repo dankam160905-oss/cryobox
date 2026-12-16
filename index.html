@@ -195,7 +195,7 @@ dd{margin:0;font-weight:600}
 // Phones may reuse a saved copy of this page for up to 10 minutes, and the QR link never changes.
 // So on every open, fetch the published page past the cache; if its VERSION differs, switch to it.
 // (Runs after the box key from the QR link is saved, so nothing is lost by switching.)
-const VERSION='1.4';
+const VERSION='1.4.1';
 fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   const m=/const VERSION='([^']+)'/.exec(t);
   if(m&&m[1]!==VERSION&&new URLSearchParams(location.search).get('v')!==m[1])location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));
@@ -1113,9 +1113,9 @@ function flush(){
   // It is kept on this phone and then wiped from the address bar, so screenshots or shared links don't carry it.
   const hk=/[#&]k=([A-Za-z0-9_-]{16,64})/.exec(location.hash);
   if(hk){
-    // a QR link may name its box (…&b=BOX-002); the first label names none and opens BOX-001
-    const hb=/[#&]b=(BOX-\d{1,4})/.exec(location.hash);
-    try{sessionStorage.setItem('cryobox.open',hb?hb[1]:'BOX-001')}catch{}
+    // a QR link may name its box (…&b=BOX-002) or the list of all boxes (…&b=rack); the first label names none and opens BOX-001
+    const hb=/[#&]b=(BOX-\d{1,4}|rack)/.exec(location.hash);
+    try{sessionStorage.setItem('cryobox.open',!hb?'BOX-001':hb[1]==='rack'?'':hb[1])}catch{}
     store.set('key',hk[1]);window.history.replaceState(null,'',location.pathname+location.search)}
   // a new QR link opened in a tab that already shows the page only changes the #: reload so it is read
   addEventListener('hashchange',()=>{if(/[#&]k=/.test(location.hash))location.reload()});
