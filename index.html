@@ -19,7 +19,9 @@ h1.wrap{white-space:normal}h1.wrap #bt{display:-webkit-box;-webkit-box-orient:ve
 #tbe{flex:none;width:30px;height:44px;border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer;padding:0}
 #bf small{color:#557079;font-size:12px}
 #bk{flex:none;width:34px;height:44px;border:0;background:none;color:var(--ink);font:800 28px Manrope,system-ui,sans-serif;cursor:pointer;padding:0;margin-left:-4px}
-#bk[hidden],#bnw[hidden]{display:none}
+#bk[hidden],#bnw[hidden],#bdel[hidden]{display:none}
+#bdel{width:100%;margin-top:6px}
+#bdel:disabled{opacity:.5;cursor:default}
 .bsw{display:flex;flex-wrap:wrap;gap:8px}
 .bsw button{width:40px;height:40px;border-radius:10px;border:1px solid #0000002e;background:var(--c);cursor:pointer}
 .bsw button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--pink)}
@@ -170,6 +172,7 @@ dd{margin:0;font-weight:600}
       <div id="bnw" hidden><label><input type="radio" name="bn" value="9" checked> 9×9</label><label><input type="radio" name="bn" value="10"> 10×10</label></div>
       <small id="bnote"></small>
       <div class="act"><button type="submit" class="b1">Save</button><button type="button" id="bcn" class="b2">Cancel</button></div>
+      <button type="button" id="bdel" class="b2 rm" hidden>Delete box</button>
     </form>
     <form id="fm" hidden>
       <label>Sample name<input id="f-name" maxlength="80" autocomplete="off"></label>
@@ -195,7 +198,7 @@ dd{margin:0;font-weight:600}
 // Phones may reuse a saved copy of this page for up to 10 minutes, and the QR link never changes.
 // So on every open, fetch the published page past the cache; if its VERSION differs, switch to it.
 // (Runs after the box key from the QR link is saved, so nothing is lost by switching.)
-const VERSION='1.4.1';
+const VERSION='1.5';
 fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   const m=/const VERSION='([^']+)'/.exec(t);
   if(m&&m[1]!==VERSION&&new URLSearchParams(location.search).get('v')!==m[1])location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));
@@ -577,20 +580,23 @@ async function backToRack(){
   }
   busy=false;samples=[];pending=null;showRack();
 }
-// next free number after the highest BOX-nnn
-const nextId=()=>'BOX-'+String(Math.max(0,...boxes.map(b=>+(/^BOX-(\d+)$/.exec(b.id)||[0,0])[1]))+1).padStart(3,'0');
+// next number after the highest BOX-nnn ever used (topId also counts deleted boxes, from the log),
+// so a label printed for a deleted box never opens a new one
+let topId=0;
+const idNum=id=>+(/^BOX-(\d+)$/.exec(id||'')||[0,0])[1];
+const nextId=()=>'BOX-'+String(Math.max(topId,...boxes.map(b=>idNum(b.id)))+1).padStart(3,'0');
 function newBoxForm(){
   if(busy||cur||!db)return;
   cur={empty:true,box:true,isNew:true};
   $('nm').textContent='New box';$('sub').textContent='ID '+nextId();
   $('b-title').value='';$('b-title').placeholder=nextId()+' (default)';$('b-loc').value='';bswatch('');$('bnw').hidden=false;
-  $('bnote').textContent='It gets its own QR code. Ask for the label to be printed.';
+  $('bnote').textContent='It gets its own QR code. Ask for the label to be printed.';$('bdel').hidden=true;
   mode('box');veil.classList.add('on');sheet.classList.add('on');
 }
 async function addBox(o){
   const id=nextId();
   try{await api.newBox({id,...o})}catch(err){if(err&&err.code==='23505')refreshRack();return werr(err)}
-  boxes.push({id,...o});counts[id]=0;buildRack();
+  boxes.push({id,...o});counts[id]=0;topId=Math.max(topId,idNum(id));buildRack();
   const it=items[items.length-1];setOp(it,0);plus.position.y=-(boxes.length-1)*PY;
   rackY=clampY(it.position.y);await camTo(rackCam(),350);
   await anim(420,k=>{setOp(it,k);it.position.z=.3*(1-k);plus.position.y=-(boxes.length-1+k)*PY});
@@ -603,6 +609,7 @@ async function refreshRack(){
 }
 const loadBoxes=async()=>{boxes=(await api.boxes()).filter(b=>/^BOX-\d{1,4}$/.test(b.id)).sort((a,b)=>a.id<b.id?-1:1)
   .map(b=>({id:b.id,n:b.n===10?10:9,title:String(b.title||'').slice(0,24),loc:String(b.loc||'').slice(0,40),color:bcol(b.color)}))};
+const loadTop=async()=>{try{const r=await api.topId();topId=Math.max(topId,...r.map(x=>idNum(x.box)))}catch{}};
 const loadCounts=async()=>{counts={};for(const r of await api.counts())counts[r.box]=(counts[r.box]||0)+1};
 $('bk').addEventListener('click',backToRack);
 
@@ -767,16 +774,31 @@ function showBox(o){
 function fitTitle(){const h=$('bt'),p=h.parentElement;let z=34;p.classList.remove('wrap');p.style.fontSize=z+'px';while(h.scrollWidth>h.clientWidth&&z>22)p.style.fontSize=(z-=2)+'px';if(h.scrollWidth>h.clientWidth)p.classList.add('wrap')}
 addEventListener('resize',fitTitle);fitTitle();
 $('tbe').addEventListener('click',()=>{
-  if(busy||cur||moving||adding||!db)return;
+  if(busy||cur||moving||adding||!db||rackMode)return;
   cur={empty:true,box:true};
   $('nm').textContent='Box details';$('sub').textContent='ID '+BOX;$('bnw').hidden=true;
   $('bnote').textContent='The QR code and the box ID '+BOX+' stay the same.';
+  const full=samples.length>0;$('bdel').hidden=false;$('bdel').disabled=full;delArm=0;
+  $('bdel').textContent=full?'Delete box (empty it first)':'Delete box';
   $('b-title').value=boxInfo.title;$('b-title').placeholder=BOX+' (default)';$('b-loc').value=boxInfo.loc;bswatch(boxInfo.color);
   mode('box');veil.classList.add('on');sheet.classList.add('on');
 });
 function bswatch(c){bdraft=c;$('bsw').innerHTML=BCOLS.map(([n,v])=>'<button type="button" style="--c:'+(v||BPLAIN)+'" data-c="'+v+'" aria-label="'+n+'" aria-pressed="'+(v===c)+'"></button>').join('')}
 $('bsw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!cur||!cur.box)return;bswatch(b.dataset.c);if(!cur.isNew)paintBox(bdraft)});
 $('bcn').addEventListener('click',()=>closeT());
+let delArm=0;
+$('bdel').addEventListener('click',async()=>{
+  if(!db||!cur||!cur.box||cur.isNew||samples.length)return;
+  if(Date.now()-delArm>3000){delArm=Date.now();$('bdel').textContent='Tap again to delete '+(boxInfo.title||BOX);setTimeout(()=>{if(delArm)$('bdel').textContent='Delete box'},3000);return}
+  delArm=0;
+  try{await api.deleteBox()}catch(err){return toast(err&&err.code==='notempty'?'This box is not empty any more':'Could not delete. Check the connection and try again.')}
+  const id=BOX,name=boxInfo.title||BOX;
+  await closeT();await backToRack();
+  // the box slides back into the column, then fades out while the boxes below move up
+  busy=true;const i=boxes.findIndex(b=>b.id===id),it=items[i],below=[...items.slice(i+1),plus];
+  await anim(420,k=>{setOp(it,1-k);it.position.z=-.3*k;for(const o of below)o.position.y=-(o.userData.i-k)*PY});
+  boxes.splice(i,1);delete counts[id];busy=false;buildRack();showRack();toast('Box '+name+' deleted');
+});
 $('bf').addEventListener('submit',async e=>{
   e.preventDefault();if(!db||!cur||!cur.box)return;
   const t=$('b-title').value.trim(),o={title:t,loc:$('b-loc').value.trim(),color:bdraft};
@@ -1092,7 +1114,10 @@ const api={
   boxes:()=>q(db.from('box').select('id,n,title,loc,color')).catch(()=>q(db.from('box').select('id,n,title,loc'))),
   counts:()=>q(db.from('samples').select('box')),
   samples:()=>q(db.from('samples').select('*').eq('box',BOX)),
-  newBox:o=>q(db.from('box').insert(o))
+  newBox:o=>q(db.from('box').insert(o)),
+  deleteBox:async()=>{const r=await q(db.from('box').delete().eq('id',BOX).select('id'));if(!r.length)throw{code:'notempty'}},
+  // shortcut: text order, right while IDs have 3 digits (BOX-999); compare numerically if there are ever 1000 boxes
+  topId:()=>q(db.from('changes').select('box').like('box','BOX-%').order('box',{ascending:false}).limit(1))
 };
 let shape='';
 function flush(){
@@ -1131,6 +1156,7 @@ async function start(){
   try{await loadBoxes()}catch{status('Boxes can’t be loaded right now. Check the connection.');return}
   if(!boxes.length){store.set('key','');status('This QR link is not valid. Scan the box’s QR code again.');return}
   try{await loadCounts()}catch{}
+  loadTop();
   const load=async()=>{
     try{
       const rows=await api.samples();
