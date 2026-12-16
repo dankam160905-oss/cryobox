@@ -13,7 +13,11 @@
 html,body{height:100%;margin:0}
 body{background:radial-gradient(120% 75% at 50% 40%,var(--bg2),var(--bg) 80%);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 #app{height:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
-h1{font-size:34px;line-height:1.05;margin:0;font-weight:800;white-space:nowrap}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:800;white-space:nowrap;display:flex;align-items:center;min-width:0}
+#bt{overflow:hidden;text-overflow:ellipsis}
+h1.wrap{white-space:normal}h1.wrap #bt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+#tbe{flex:none;width:30px;height:44px;border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer;padding:0}
+#bf small{color:#557079;font-size:12px}
 header p{margin:4px 0 0;color:var(--mute);font-size:14px}
 .row{display:flex;gap:10px;margin-top:14px}
 .seg{display:flex;flex:none;background:#ffffff59;border:1px solid #0000001a;border-radius:12px;padding:3px}
@@ -52,14 +56,14 @@ dd{margin:0;font-weight:600}
 #toast{position:fixed;z-index:40;left:50%;bottom:calc(env(safe-area-inset-bottom) + 70px);transform:translate(-50%,20px);background:var(--ink);color:#fff;font-weight:600;font-size:15px;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #sheet.tall{max-height:88vh}
-#fm{display:grid;gap:12px}
-#fm[hidden],#vw[hidden]{display:none}
-#fm label{display:grid;gap:4px;font-size:13px;font-weight:600;color:#557079}
-#fm input,#fm textarea{width:100%;font:16px Manrope,system-ui,sans-serif;color:var(--pink);background:#fff;border:1px solid #cdd6da;border-radius:10px;min-height:44px;padding:8px 10px}
+#fm,#bf{display:grid;gap:12px}
+#fm[hidden],#bf[hidden],#vw[hidden]{display:none}
+#fm label,#bf label{display:grid;gap:4px;font-size:13px;font-weight:600;color:#557079}
+#fm input,#fm textarea,#bf input{width:100%;font:16px Manrope,system-ui,sans-serif;color:var(--pink);background:#fff;border:1px solid #cdd6da;border-radius:10px;min-height:44px;padding:8px 10px}
 /* iPhone draws date fields wider than their column unless their native look is switched off */
 #fm input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left;line-height:26px}
 #fm input[type=date]::-webkit-date-and-time-value{text-align:left}
-#fm input:focus-visible,#fm textarea:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
+#fm input:focus-visible,#fm textarea:focus-visible,#bf input:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .act{display:flex;gap:10px;margin-top:16px}
 .b1,.b2{flex:1;min-height:44px;border:0;border-radius:12px;font:600 15px Manrope,system-ui,sans-serif;cursor:pointer}
@@ -98,8 +102,8 @@ dd{margin:0;font-weight:600}
 <body>
 <div id="app">
   <header>
-    <div class="ttl"><h1>BOX-007</h1><div class="hb"><button id="adb">+ Add</button><button id="lgb">Change log</button></div></div>
-    <p>Liquid nitrogen · <span id="cnt"></span></p>
+    <div class="ttl"><h1><span id="bt">BOX</span><button id="tbe" aria-label="Edit box name and location">✎</button></h1><div class="hb"><button id="adb">+ Add</button><button id="lgb">Change log</button></div></div>
+    <p><span id="bl">−80 °C</span> · <span id="cnt"></span></p>
   </header>
   <div class="row">
     <div class="seg" role="group" aria-label="Box size">
@@ -150,6 +154,12 @@ dd{margin:0;font-weight:600}
       <ul id="hi" class="log"></ul>
     </div>
     <ul id="lg" class="log" hidden></ul>
+    <form id="bf" hidden>
+      <label>Box name<input id="b-title" maxlength="24" autocomplete="off" placeholder="BOX (default)"></label>
+      <label>Location<input id="b-loc" maxlength="40" autocomplete="off" placeholder="−80 °C (default)"></label>
+      <small>The QR code and the box ID BOX-007 stay the same.</small>
+      <div class="act"><button type="submit" class="b1">Save</button><button type="button" id="bcn" class="b2">Cancel</button></div>
+    </form>
     <form id="fm" hidden>
       <label>Sample name<input id="f-name" maxlength="80" autocomplete="off"></label>
       <div class="two"><label>Cap label<input id="f-k" maxlength="6" autocomplete="off"></label><label>Cap number<input id="f-num" maxlength="4" autocomplete="off"></label></div>
@@ -174,7 +184,7 @@ dd{margin:0;font-weight:600}
 // Phones may reuse a saved copy of this page for up to 10 minutes, and the QR link never changes.
 // So on every open, fetch the published page past the cache; if its VERSION differs, switch to it.
 // (Runs after the box key from the QR link is saved, so nothing is lost by switching.)
-const VERSION='1.2.1';
+const VERSION='1.3';
 fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   const m=/const VERSION='([^']+)'/.exec(t);
   if(m&&m[1]!==VERSION&&new URLSearchParams(location.search).get('v')!==m[1])location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));
@@ -189,6 +199,8 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('cryobox.'+k))?
 const SB_URL='https://wrdpfzvndrqqroewsyqv.supabase.co',SB_KEY='sb_publishable_XX1-o35xTx4XKUIce9NOXQ_dZvd0vcf';
 const COLS=[['Red','#e5484d'],['Orange','#f76b15'],['Yellow','#f5c400'],['Green','#30a46c'],['Teal','#12a594'],['Blue','#0090ff'],['Indigo','#3e63dd'],['Purple','#8e4ec6'],['Pink','#e93d82'],['Grey','#8b8d98']];
 const ROWS='ABCDEFGHIJ';
+// shown when the name or location field is left empty
+const DEF_T='BOX',DEF_L='−80 °C';
 const BOX='BOX-007',POS=/^[A-J](10|[1-9])$/;
 const FIELDS=['name','k','num','type','date','amt','vol','med','pass','owner','note','color'];
 const fmtD=v=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v||'');return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):(v||'')};
@@ -257,12 +269,18 @@ function drawCap(s){
   font(String(s.num),r0*1.3,CS*.34,800);ax.fillText(String(s.num),cx,cy+CS*.22);
 }
 const drawAll=()=>{ax.clearRect(0,0,AT.width,AT.height);samples.forEach(drawCap);tex.needsUpdate=true};
-document.fonts&&document.fonts.ready.then(()=>{drawAll();need()});
+document.fonts&&document.fonts.ready.then(()=>{drawAll();boxLabel(boxInfo.title||DEF_T);need()});
 
 /* box label on the front wall */
 const LC=document.createElement('canvas');LC.width=512;LC.height=128;
-{const g=LC.getContext('2d');g.fillStyle='#55595b';g.font='italic 600 64px Manrope,system-ui,sans-serif';g.textAlign='center';g.fillText('BOX-007',256,78);g.fillRect(40,98,432,3)}
 const labM=new T.MeshBasicMaterial({map:new T.CanvasTexture(LC),transparent:true});
+// the box name, written on the front wall; long names get a smaller font to stay inside the line
+function boxLabel(t){
+  const g=LC.getContext('2d');let z=64;g.clearRect(0,0,512,128);g.fillStyle='#55595b';g.textAlign='center';
+  do g.font='italic 600 '+z+'px Manrope,system-ui,sans-serif';while(g.measureText(t).width>432&&(z-=2)>24);
+  g.fillText(t,256,78,432);g.fillRect(40,98,432,3);labM.map.needsUpdate=true;need();
+}
+boxLabel('BOX');
 
 /* materials */
 // Lambert (per-vertex) lighting: matte cardboard and plastic look the same, at a fraction of the PBR cost
@@ -494,7 +512,7 @@ function fly(r,back){
 const F=f=>$('f-'+f);
 let draft=null,rmArm=0;
 const swatches=c=>{$('sw').innerHTML=COLS.map(([n,v])=>'<button type="button" style="--c:'+v+'" data-c="'+v+'" aria-label="'+n+'" aria-pressed="'+(v===c)+'"></button>').join('')};
-function mode(m){$('vw').hidden=m!=='view';$('fm').hidden=m!=='form';$('lg').hidden=m!=='log';$('cc').hidden=m==='log';sheet.classList.toggle('tall',m!=='view')}
+function mode(m){$('vw').hidden=m!=='view';$('fm').hidden=m!=='form';$('bf').hidden=m!=='box';$('lg').hidden=m!=='log';$('cc').hidden=m==='log'||m==='box';sheet.classList.toggle('tall',m!=='view')}
 function fill(s){
   $('nm').textContent=s.name||'Unnamed sample';
   $('sub').textContent=s.id+' · position '+s.pos;
@@ -514,6 +532,12 @@ function showForm(s){
 /* change log: written by the database on every add, edit, move and remove */
 const VERB={added:'added',edited:'edited',moved:'moved',removed:'removed'};
 function line(r,withLabel){
+  if(r.action==='box'){
+    const a=r.before||{},b=r.after||{},t=[];
+    if((a.title||'')!==(b.title||''))t.push('Renamed box: '+(a.title||DEF_T)+' → '+(b.title||DEF_T));
+    if((a.loc||'')!==(b.loc||''))t.push('Location: '+(a.loc||'—')+' → '+(b.loc||'—'));
+    return '<li><span>'+esc(t.join(' · ')||'Box details edited')+'</span><time>'+esc(fmtT(r.changed_at))+'</time></li>';
+  }
   const s=r.after||r.before||{},lab=withLabel?((s.k||s.name||'a sample')+(s.num?' #'+s.num:'')+' '):'';
   const where=r.action==='moved'?(r.old_pos||'?')+' → '+r.pos:r.pos;
   const v=VERB[r.action]||r.action;return '<li><span>'+esc(v[0].toUpperCase()+v.slice(1)+' '+lab+where)+'</span><time>'+esc(fmtT(r.changed_at))+'</time></li>';
@@ -537,6 +561,30 @@ $('lgb').addEventListener('click',async()=>{
     const rows=await q(db.from('changes').select('changed_at,action,pos,old_pos,before,after').eq('box',BOX).order('changed_at',{ascending:false}).limit(50));
     $('lg').innerHTML=rows.map(r=>line(r,true)).join('')||'<li>No changes yet</li>';
   }catch{$('lg').innerHTML='<li>The log can’t be loaded right now</li>'}
+});
+let boxInfo={title:'',loc:''};
+function showBox(o){
+  boxInfo={title:String(o.title||'').slice(0,24),loc:String(o.loc||'').slice(0,40)};
+  $('bt').textContent=boxInfo.title||DEF_T;$('bl').textContent=boxInfo.loc||DEF_L;
+  document.title=(boxInfo.title||DEF_T)+' · Cryobox';fitTitle();boxLabel(boxInfo.title||DEF_T);
+}
+// long names shrink (34 → 22 px) to stay on one line beside the buttons; past that they wrap to two lines
+function fitTitle(){const h=$('bt'),p=h.parentElement;let z=34;p.classList.remove('wrap');p.style.fontSize=z+'px';while(h.scrollWidth>h.clientWidth&&z>22)p.style.fontSize=(z-=2)+'px';if(h.scrollWidth>h.clientWidth)p.classList.add('wrap')}
+addEventListener('resize',fitTitle);fitTitle();
+$('tbe').addEventListener('click',()=>{
+  if(busy||cur||moving||adding||!db)return;
+  cur={empty:true,box:true};
+  $('nm').textContent='Box details';$('sub').textContent='ID '+BOX;
+  $('b-title').value=boxInfo.title;$('b-loc').value=boxInfo.loc;
+  mode('box');veil.classList.add('on');sheet.classList.add('on');
+});
+$('bcn').addEventListener('click',()=>closeT());
+$('bf').addEventListener('submit',async e=>{
+  e.preventDefault();if(!db||!cur||!cur.box)return;
+  const t=$('b-title').value.trim(),o={title:t,loc:$('b-loc').value.trim()};
+  if(o.title===boxInfo.title&&o.loc===boxInfo.loc)return closeT();
+  try{await api.box(o)}catch(err){return werr(err)}
+  showBox(o);toast('Saved');closeT();
 });
 // positions in reading order: by row, then by column
 const byPos=(a,b)=>ROWS.indexOf(a[0])-ROWS.indexOf(b[0])||(+a.slice(1))-(+b.slice(1));
@@ -838,7 +886,8 @@ const api={
   color:(pos,c)=>q(db.from('samples').update({color:c}).eq('box',BOX).eq('pos',pos)),
   move:(from,to)=>q(db.from('samples').update({pos:to}).eq('box',BOX).eq('pos',from)),
   remove:pos=>q(db.from('samples').delete().eq('box',BOX).eq('pos',pos)),
-  size:n=>q(db.from('box').update({n}).eq('id',BOX))
+  size:n=>q(db.from('box').update({n}).eq('id',BOX)),
+  box:o=>q(db.from('box').update(o).eq('id',BOX))
 };
 let shape='';
 function flush(){
@@ -883,7 +932,7 @@ async function start(){
     }catch{status('Samples can’t be loaded right now. Check the connection.')}
   };
   const loadBox=async()=>{
-    try{const r=await q(db.from('box').select('n').eq('id',BOX).maybeSingle());const n=r&&r.n;
+    try{const r=await q(db.from('box').select('n,title,loc').eq('id',BOX).maybeSingle());const n=r&&r.n;if(r&&!(cur&&cur.box))showBox(r);
       if((n===9||n===10)&&n!==N){N=n;store.set('n',N);if(!cur&&!busy&&!moving)render()}}catch{}
   };
   reload=load;
