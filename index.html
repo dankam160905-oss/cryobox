@@ -18,6 +18,15 @@ h1{font-size:34px;line-height:1.05;margin:0;font-weight:800;white-space:nowrap;d
 h1.wrap{white-space:normal}h1.wrap #bt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 #tbe{flex:none;width:30px;height:44px;border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer;padding:0}
 #bf small{color:#557079;font-size:12px}
+#bk{flex:none;width:34px;height:44px;border:0;background:none;color:var(--ink);font:800 28px Manrope,system-ui,sans-serif;cursor:pointer;padding:0;margin-left:-4px}
+#bk[hidden],#bnw[hidden]{display:none}
+.bsw{display:flex;flex-wrap:wrap;gap:8px}
+.bsw button{width:40px;height:40px;border-radius:10px;border:1px solid #0000002e;background:var(--c);cursor:pointer}
+.bsw button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--pink)}
+#app.rack .row,#app.rack .hb,#app.rack #tbe{visibility:hidden}
+#bnw{display:flex;gap:20px;font-size:15px;color:var(--pink)}
+#bf #bnw label{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--pink)}
+#bf #bnw input{width:20px;height:20px;min-height:0;padding:0;vertical-align:-4px;accent-color:var(--pink)}
 header p{margin:4px 0 0;color:var(--mute);font-size:14px}
 .row{display:flex;gap:10px;margin-top:14px}
 .seg{display:flex;flex:none;background:#ffffff59;border:1px solid #0000001a;border-radius:12px;padding:3px}
@@ -100,9 +109,9 @@ dd{margin:0;font-weight:600}
 </style>
 </head>
 <body>
-<div id="app">
+<div id="app" class="rack">
   <header>
-    <div class="ttl"><h1><span id="bt">BOX</span><button id="tbe" aria-label="Edit box name and location">✎</button></h1><div class="hb"><button id="adb">+ Add</button><button id="lgb">Change log</button></div></div>
+    <div class="ttl"><h1><button id="bk" aria-label="Back to all boxes" hidden>←</button><span id="bt">BOX</span><button id="tbe" aria-label="Edit box name and location">✎</button></h1><div class="hb"><button id="adb">+ Add</button><button id="lgb">Change log</button></div></div>
     <p><span id="bl">−80 °C</span> · <span id="cnt"></span></p>
   </header>
   <div class="row">
@@ -113,7 +122,7 @@ dd{margin:0;font-weight:600}
     <input id="q" type="search" placeholder="Find a sample" autocomplete="off" aria-label="Find a sample">
   </div>
   <div id="scene"><span id="load">Loading the 3D box…</span></div>
-  <footer>Drag to turn · pinch to zoom · tap a tube or an empty slot<small id="st"></small></footer>
+  <footer><span id="ft">Drag to turn · pinch to zoom · tap a tube or an empty slot</span><small id="st"></small></footer>
 </div>
 
 <div id="veil"></div>
@@ -155,9 +164,11 @@ dd{margin:0;font-weight:600}
     </div>
     <ul id="lg" class="log" hidden></ul>
     <form id="bf" hidden>
-      <label>Box name<input id="b-title" maxlength="24" autocomplete="off" placeholder="BOX (default)"></label>
+      <label>Box name<input id="b-title" maxlength="24" autocomplete="off" ></label>
       <label>Location<input id="b-loc" maxlength="40" autocomplete="off" placeholder="−80 °C (default)"></label>
-      <small>The QR code and the box ID BOX-007 stay the same.</small>
+      <div><h3>Colour</h3><div id="bsw" class="bsw" role="group" aria-label="Box colour"></div></div>
+      <div id="bnw" hidden><label><input type="radio" name="bn" value="9" checked> 9×9</label><label><input type="radio" name="bn" value="10"> 10×10</label></div>
+      <small id="bnote"></small>
       <div class="act"><button type="submit" class="b1">Save</button><button type="button" id="bcn" class="b2">Cancel</button></div>
     </form>
     <form id="fm" hidden>
@@ -184,7 +195,7 @@ dd{margin:0;font-weight:600}
 // Phones may reuse a saved copy of this page for up to 10 minutes, and the QR link never changes.
 // So on every open, fetch the published page past the cache; if its VERSION differs, switch to it.
 // (Runs after the box key from the QR link is saved, so nothing is lost by switching.)
-const VERSION='1.3';
+const VERSION='1.4';
 fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   const m=/const VERSION='([^']+)'/.exec(t);
   if(m&&m[1]!==VERSION&&new URLSearchParams(location.search).get('v')!==m[1])location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));
@@ -192,6 +203,10 @@ fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// debug mode: open the page with ?debug=1 (stays on in this tab, also across version switches; ?debug=0 turns it off).
+// It loads the Eruda console (logs, errors, network) and shows a performance readout in the corner.
+const DEBUG=(()=>{const m=/[?&]debug=([01])/.exec(location.search);try{if(m)sessionStorage.setItem('cryobox.debug',m[1]);return sessionStorage.getItem('cryobox.debug')==='1'}catch{return !!m&&m[1]==='1'}})();
+if(DEBUG){const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/eruda@3';sc.onload=()=>window.eruda&&eruda.init();document.head.appendChild(sc)}
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('cryobox.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('cryobox.'+k,JSON.stringify(v))}catch{}}};
 
 /* samples live in Supabase (table samples, one row per position); every change is logged by the database */
@@ -200,8 +215,12 @@ const SB_URL='https://wrdpfzvndrqqroewsyqv.supabase.co',SB_KEY='sb_publishable_X
 const COLS=[['Red','#e5484d'],['Orange','#f76b15'],['Yellow','#f5c400'],['Green','#30a46c'],['Teal','#12a594'],['Blue','#0090ff'],['Indigo','#3e63dd'],['Purple','#8e4ec6'],['Pink','#e93d82'],['Grey','#8b8d98']];
 const ROWS='ABCDEFGHIJ';
 // shown when the name or location field is left empty
-const DEF_T='BOX',DEF_L='−80 °C';
-const BOX='BOX-007',POS=/^[A-J](10|[1-9])$/;
+// an unnamed box shows its ID; an empty location shows −80 °C
+const DEF_L='−80 °C';
+// box colours: soft pastels; '' is the plain white cardboard
+const BCOLS=[['Plain',''],['Blue','#d8e8f6'],['Red','#f5d9d9'],['Green','#d8efdc'],['Yellow','#f5eccc'],['Purple','#e4dcf4'],['Grey','#e1e4e6']];
+const bcol=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:'',BPLAIN='#f7f6f2';
+let BOX='BOX-001';const POS=/^[A-J](10|[1-9])$/;
 const FIELDS=['name','k','num','type','date','amt','vol','med','pass','owner','note','color'];
 const fmtD=v=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v||'');return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):(v||'')};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -210,7 +229,7 @@ const toS=(pos,v)=>{const o={pos,r:ROWS.indexOf(pos[0]),c:+pos.slice(1)-1,id:BOX
 const fmtT=v=>{const d=new Date(v);return isNaN(d)?'':d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
 let samples=[];
 
-let N=store.get('n',9)===10?10:9,rx=42,rz=-10,cur=null,busy=false;
+let N=store.get('n',9)===10?10:9,rx=42,rz=0,cur=null,busy=false;
 const scene=$('scene'),hero=$('hero'),sheet=$('sheet'),veil=$('veil');
 
 let tt;
@@ -244,10 +263,21 @@ const reshade=()=>{R.shadowMap.needsUpdate=true};
 const tw=[];let raf=0;
 const need=()=>{if(!raf)raf=requestAnimationFrame(tick)};
 function tick(now){
-  raf=0;
+  raf=0;const t0=performance.now();
   for(const t of tw.slice()){const k=Math.min(1,Math.max(0,(now-t.t0)/t.d));t.f(1-(1-k)**3);if(k>=1){tw.splice(tw.indexOf(t),1);t.r()}}
   R.render(S3,cam);
+  if(DEBUG)dbgFrame(performance.now()-t0);
   if(tw.length)need();
+}
+// performance readout (debug mode): frames drawn per second, slowest frame, draw calls and triangles of the last frame.
+// The page only draws while something moves, so 0 fps while nothing moves is normal.
+let dbgF=0,dbgW=0,dbgEl=null;
+function dbgFrame(ms){dbgF++;dbgW=Math.max(dbgW,ms)}
+if(DEBUG){
+  dbgEl=document.createElement('div');
+  dbgEl.style.cssText='position:fixed;z-index:70;left:6px;bottom:calc(env(safe-area-inset-bottom) + 4px);background:#000b;color:#7CFC9A;font:600 11px/1.35 ui-monospace,Menlo,monospace;padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre';
+  document.body.appendChild(dbgEl);
+  setInterval(()=>{const i=R.info;dbgEl.textContent=dbgF*2+' fps  worst '+dbgW.toFixed(1)+' ms\n'+i.render.calls+' calls  '+(i.render.triangles/1000).toFixed(1)+'k tris\n'+i.memory.geometries+' geo  '+i.memory.textures+' tex  dpr '+R.getPixelRatio();dbgF=0;dbgW=0},500);
 }
 const anim=(d,f)=>new Promise(r=>{if(RM){f(1);need();r();return}tw.push({t0:performance.now(),d,f,r});need()});
 
@@ -269,23 +299,26 @@ function drawCap(s){
   font(String(s.num),r0*1.3,CS*.34,800);ax.fillText(String(s.num),cx,cy+CS*.22);
 }
 const drawAll=()=>{ax.clearRect(0,0,AT.width,AT.height);samples.forEach(drawCap);tex.needsUpdate=true};
-document.fonts&&document.fonts.ready.then(()=>{drawAll();boxLabel(boxInfo.title||DEF_T);need()});
+document.fonts&&document.fonts.ready.then(()=>{drawAll();boxLabel(boxInfo.title||BOX);need()});
 
 /* box label on the front wall */
 const LC=document.createElement('canvas');LC.width=512;LC.height=128;
 const labM=new T.MeshBasicMaterial({map:new T.CanvasTexture(LC),transparent:true});
 // the box name, written on the front wall; long names get a smaller font to stay inside the line
-function boxLabel(t){
-  const g=LC.getContext('2d');let z=64;g.clearRect(0,0,512,128);g.fillStyle='#55595b';g.textAlign='center';
+function drawLabel(g,t){
+  let z=64;g.clearRect(0,0,512,128);g.fillStyle='#55595b';g.textAlign='center';
   do g.font='italic 600 '+z+'px Manrope,system-ui,sans-serif';while(g.measureText(t).width>432&&(z-=2)>24);
-  g.fillText(t,256,78,432);g.fillRect(40,98,432,3);labM.map.needsUpdate=true;need();
+  g.fillText(t,256,78,432);g.fillRect(40,98,432,3);
 }
-boxLabel('BOX');
+function boxLabel(t){drawLabel(LC.getContext('2d'),t);labM.map.needsUpdate=true;need()}
+boxLabel(BOX);
 
 /* materials */
 // Lambert (per-vertex) lighting: matte cardboard and plastic look the same, at a fraction of the PBR cost
 const card=new T.MeshLambertMaterial({color:0xf7f6f2});
 const inner=new T.MeshLambertMaterial({color:0xefeee9});
+// the open box takes its colour; the inside is a shade darker, as before
+function paintBox(c){card.color.set(bcol(c)||BPLAIN);inner.color.copy(card.color).multiplyScalar(.97);need()}
 const capWM=new T.MeshLambertMaterial({color:0xffffff});
 const capCM=new T.MeshLambertMaterial({color:0xffffff});
 const ringM=new T.MeshLambertMaterial({color:0xffffff});
@@ -382,16 +415,16 @@ function fit(){
   dist=Math.max(.68/(v*cam.aspect),.62/v); // room for the letters and numbers beside the box
   view();
 }
-let zoom=1,tx=0,tz=0;
+let zoom=1,tx=0,tz=0,tyo=0;
 function view(){
   // the box and its light stay still (so baked shadows stay valid); the camera orbits around it
-  const e=(90-rx)*Math.PI/180,a=rz*Math.PI/180,ty=G.H*.35,r=dist/zoom,hc=r*Math.cos(e);
+  const e=(90-rx)*Math.PI/180,a=rz*Math.PI/180,ty=.27*.35+tyo,r=dist/zoom,hc=r*Math.cos(e);
   cam.position.set(tx+hc*Math.sin(a),ty+r*Math.sin(e),tz+hc*Math.cos(a));cam.lookAt(tx,ty,tz);need();
 }
 // glide the camera to another angle, zoom and pan
 function camTo(t,ms){
-  const f={rx,rz,zoom,tx,tz};
-  return anim(ms,k=>{rx=f.rx+(t.rx-f.rx)*k;rz=f.rz+(t.rz-f.rz)*k;zoom=f.zoom+(t.zoom-f.zoom)*k;tx=f.tx+(t.tx-f.tx)*k;tz=f.tz+(t.tz-f.tz)*k;view()});
+  const f={rx,rz,zoom,tx,tz,tyo},ty=t.tyo??0;
+  return anim(ms,k=>{rx=f.rx+(t.rx-f.rx)*k;rz=f.rz+(t.rz-f.rz)*k;zoom=f.zoom+(t.zoom-f.zoom)*k;tx=f.tx+(t.tx-f.tx)*k;tz=f.tz+(t.tz-f.tz)*k;tyo=f.tyo+(ty-f.tyo)*k;view()});
 }
 // straight down, row A at the top (0.5° short of vertical keeps the camera's up direction defined)
 const TOP={rx:.5,rz:0,zoom:1,tx:0,tz:0};
@@ -419,6 +452,160 @@ for(const b of document.querySelectorAll('.seg button'))b.addEventListener('clic
   if(db)api.size(n).catch(werr);
 });
 
+/* rack: all boxes in a column with their lids on; tap one to pull it out and open it */
+const RH=.27,PY=.44,LIDH=.075,OUT=.55;
+let rackMode=true,boxes=[],counts={},items=[],plus=null,openI=-1,rackY=0;
+const rk=new T.Group();grp.add(rk);bx.visible=false;ground.visible=false;
+function canvasTex(w,h,draw){const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'));const t=new T.CanvasTexture(cv);t.anisotropy=4;return t}
+const labMat=map=>{const m=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false});m.userData.lab=1;return m};
+function rackItem(b,i){
+  const it=new T.Group(),mats=[],lidMats=[];
+  const body=new T.Mesh(new T.BoxGeometry(1,RH,1),new T.MeshLambertMaterial({color:bcol(b.color)||BPLAIN}));body.position.y=RH/2;mats.push(body.material);
+  // the same name label as on the open box, so nothing jumps when the closed box is swapped for the real one
+  const lab=new T.Mesh(new T.PlaneGeometry(.3,.075),labMat(canvasTex(512,128,g=>drawLabel(g,b.title||b.id))));lab.position.set(.2,RH*.5,.501);mats.push(lab.material);
+  const lid=new T.Group();lid.position.y=RH+.012-LIDH/2;
+  const lb=new T.Mesh(new T.BoxGeometry(1.03,LIDH,1.03),new T.MeshLambertMaterial({color:new T.Color(bcol(b.color)||BPLAIN).lerp(new T.Color(1,1,1),.12)}));
+  const used=counts[b.id]||0;
+  const ll=new T.Mesh(new T.PlaneGeometry(.9,LIDH*.8),labMat(canvasTex(1024,72,g=>{
+    g.fillStyle='#3f4648';g.textBaseline='middle';g.font='800 50px Manrope,system-ui,sans-serif';
+    g.textAlign='left';g.fillText(used+' / '+b.n*b.n,24,38);g.textAlign='right';g.fillText(b.loc||DEF_L,1000,38,640)})));
+  ll.position.z=.516;lid.add(lb,ll);
+  for(const m of [lb.material,ll.material]){mats.push(m);lidMats.push(m)}
+  it.add(body,lab,lid);it.userData={i,b,body,lab,lid,mats,lidMats};return it;
+}
+function plusItem(i){
+  const it=new T.Group(),mats=[];
+  const e=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,RH+.012,1)),new T.LineDashedMaterial({color:0x3f4648,dashSize:.035,gapSize:.025,transparent:true}));
+  e.computeLineDistances();e.position.y=(RH+.012)/2;mats.push(e.material);
+  const t=new T.Mesh(new T.PlaneGeometry(.6,.15),labMat(canvasTex(512,128,g=>{g.fillStyle='#2b3133';g.font='800 60px Manrope,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('+ New box',256,66)})));
+  t.position.set(0,RH/2,.501);mats.push(t.material);
+  const hit=new T.Mesh(new T.BoxGeometry(1,RH,1),new T.MeshBasicMaterial({visible:false}));hit.position.y=RH/2;
+  it.add(e,t,hit);it.userData={i,plus:true,mats,lidMats:[]};return it;
+}
+function buildRack(){
+  rk.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}});
+  while(rk.children.length)rk.remove(rk.children[0]);
+  items=boxes.map((b,i)=>{const it=rackItem(b,i);it.position.y=-i*PY;rk.add(it);return it});
+  plus=plusItem(boxes.length);plus.position.y=-boxes.length*PY;rk.add(plus);need();
+}
+// fade: materials turn see-through only while they fade, so the boxes draw and sort as solid otherwise
+function setMats(ms,o){for(const m of ms){const tr=o<.999||!!m.userData.lab||m.isLineDashedMaterial;if(m.transparent!==tr){m.transparent=tr;m.needsUpdate=true}m.opacity=o}}
+function setOp(it,o){setMats(it.userData.mats,o);it.visible=o>.001}
+const clampY=y=>{const top=RH+.02,bot=-boxes.length*PY,v=rackVis();return top-bot<=v?(top+bot)/2:Math.min(top-v/2,Math.max(bot+v/2,y))};
+const rackVis=()=>2*dist/.92*Math.tan(15*Math.PI/180)*.85;
+const rackWpp=()=>rackVis()/scene.clientHeight;
+const rackCam=()=>({rx:70,rz:0,zoom:.92,tx:0,tz:0,tyo:clampY(rackY)-RH*.35});
+function scrollRack(y){rackY=clampY(y);const c=rackCam();tyo=c.tyo;view()}
+function setCam(c){rx=c.rx;rz=c.rz;zoom=c.zoom;tx=c.tx;tz=c.tz;tyo=c.tyo??0;view()}
+function rackUI(){
+  $('app').classList.add('rack');$('bk').hidden=true;
+  const n=boxes.length,t=Object.values(counts).reduce((a,b)=>a+b,0);
+  $('bt').textContent='Boxes';$('bl').textContent=n+(n===1?' box':' boxes');$('cnt').textContent=t+(t===1?' sample':' samples');
+  $('ft').textContent='Tap a box to open it'+(n>3?' · drag to scroll':'');document.title='Boxes · Cryobox';fitTitle();
+}
+function boxUI(b){
+  $('app').classList.remove('rack');$('bk').hidden=false;$('q').value='';
+  $('ft').textContent='Drag to turn · pinch to zoom · tap a tube or an empty slot';showBox(b);
+}
+// the closed rack, everything in place (first load, or after changes from another phone)
+function showRack(){
+  rackMode=true;bx.visible=false;ground.visible=false;rk.visible=true;rk.position.set(0,0,0);
+  for(const it of [...items,plus]){it.position.z=0;setOp(it,1);if(it.userData.body){it.userData.body.visible=it.userData.lab.visible=true;it.userData.lid.position.y=RH+.012-LIDH/2}}
+  rackY=clampY(rackY===0?1e3:rackY); // first time: start at the top of the column
+  setCam(rackCam());rackUI();
+}
+function rackTap(x,y){
+  if(busy||cur)return;
+  const b=R.domElement.getBoundingClientRect();
+  mp.set((x-b.left)/b.width*2-1,-(y-b.top)/b.height*2+1);ray.setFromCamera(mp,cam);
+  for(const h of ray.intersectObjects(rk.children,true)){
+    let o=h.object;while(o.parent&&o.parent!==rk)o=o.parent;
+    if(!o.visible)continue;
+    return o.userData.plus?newBoxForm():openBox(o.userData.i);
+  }
+}
+// others fade one after another, nearest first; k runs 0→1
+const stag=(it,i,k)=>{const dl=Math.min(.45,.13*Math.abs(it.userData.i-i));return Math.min(1,Math.max(0,(k-dl)/(1-dl)))};
+async function openBox(i,instant){
+  if(busy||cur)return;busy=true;
+  const b=boxes[i],it=items[i],others=[...items,plus].filter(o=>o!==it);
+  openI=i;BOX=b.id;N=b.n;shape='';
+  const rowsP=api.samples().then(r=>r.filter(x=>POS.test(x.pos)).map(x=>toS(x.pos,x))).catch(()=>null);
+  if(!instant&&!RM){
+    // 1. pull the box out of the column, the others drift back and fade
+    await anim(420,k=>{it.position.z=OUT*k;for(const o of others){const kk=stag(o,i,k);o.position.z=-.25*kk;setOp(o,1-kk)}});
+    // 2. swing round to the usual box view while the box comes to the middle
+    const y0=it.position.y;
+    await Promise.all([camTo({rx:42,rz:0,zoom:1,tx:0,tz:0,tyo:0},520),anim(520,k=>rk.position.set(0,-y0*k,-OUT*k))]);
+  }
+  const list=await rowsP;
+  if(!list){busy=false;toast('This box can’t be loaded right now');return showRack()}
+  // 3. behind the closed lid, swap the plain box for the real one with its tubes, then lift the lid off
+  for(const o of others)setOp(o,0);
+  it.position.z=OUT;rk.position.set(0,-it.position.y,-OUT);
+  rackMode=false;boxUI(b);
+  busy=false;pending=list;flush();busy=true;
+  bx.visible=true;it.userData.body.visible=it.userData.lab.visible=false;ground.visible=true;
+  const lid=it.userData.lid,l0=RH+.012-LIDH/2;
+  if(instant||RM){setCam({rx:42,rz:0,zoom:1,tx:0,tz:0})}
+  else await anim(380,k=>{lid.position.y=l0+.32*k;setMats(it.userData.lidMats,1-k);ground.material.opacity=.22*k});
+  rk.visible=false;ground.material.opacity=.22;
+  status(samples.length?'':'Empty box. Tap a slot to add a sample.');busy=false;need();
+}
+async function backToRack(){
+  if(busy||cur||moving||adding||rackMode)return;busy=true;
+  counts[BOX]=samples.length;const b=boxes[openI];Object.assign(b,{n:N,title:boxInfo.title,loc:boxInfo.loc,color:boxInfo.color});
+  buildRack();
+  const i=openI,it=items[i],others=[...items,plus].filter(o=>o!==it),lid=it.userData.lid,l0=RH+.012-LIDH/2;
+  for(const o of others){o.position.z=-.25;setOp(o,0)}
+  it.position.z=OUT;rk.position.set(0,-it.position.y,-OUT);rk.visible=true;
+  it.userData.body.visible=it.userData.lab.visible=false;
+  status('');clearTimeout(labT);setLab(0);
+  if(!RM){
+    // 3 → 1 in reverse: lid back on, swing back to the rack, slide the box in, the others return
+    lid.position.y=l0+.32;setMats(it.userData.lidMats,0);
+    await anim(340,k=>{lid.position.y=l0+.32*(1-k);setMats(it.userData.lidMats,k);ground.material.opacity=.22*(1-k)});
+  }
+  setMats(it.userData.lidMats,1);lid.position.y=l0;
+  it.userData.body.visible=it.userData.lab.visible=true;bx.visible=false;ground.visible=false;
+  rackMode=true;rackUI();
+  if(rackY===0)rackY=it.position.y;rackY=clampY(it.position.y);
+  if(!RM){
+    const y0=it.position.y;
+    await Promise.all([camTo(rackCam(),520),anim(520,k=>rk.position.set(0,-y0*(1-k),-OUT*(1-k)))]);
+    await anim(420,k=>{it.position.z=OUT*(1-k);for(const o of others){const kk=stag(o,i,k);o.position.z=-.25*(1-kk);setOp(o,kk)}});
+  }
+  busy=false;samples=[];pending=null;showRack();
+}
+// next free number after the highest BOX-nnn
+const nextId=()=>'BOX-'+String(Math.max(0,...boxes.map(b=>+(/^BOX-(\d+)$/.exec(b.id)||[0,0])[1]))+1).padStart(3,'0');
+function newBoxForm(){
+  if(busy||cur||!db)return;
+  cur={empty:true,box:true,isNew:true};
+  $('nm').textContent='New box';$('sub').textContent='ID '+nextId();
+  $('b-title').value='';$('b-title').placeholder=nextId()+' (default)';$('b-loc').value='';bswatch('');$('bnw').hidden=false;
+  $('bnote').textContent='It gets its own QR code. Ask for the label to be printed.';
+  mode('box');veil.classList.add('on');sheet.classList.add('on');
+}
+async function addBox(o){
+  const id=nextId();
+  try{await api.newBox({id,...o})}catch(err){if(err&&err.code==='23505')refreshRack();return werr(err)}
+  boxes.push({id,...o});counts[id]=0;buildRack();
+  const it=items[items.length-1];setOp(it,0);plus.position.y=-(boxes.length-1)*PY;
+  rackY=clampY(it.position.y);await camTo(rackCam(),350);
+  await anim(420,k=>{setOp(it,k);it.position.z=.3*(1-k);plus.position.y=-(boxes.length-1+k)*PY});
+  rackUI();toast('Box '+(o.title||id)+' added');
+}
+async function refreshRack(){
+  if(busy||cur||!rackMode)return;
+  try{await loadBoxes();await loadCounts()}catch{return}
+  if(rackMode&&!busy&&!cur){buildRack();showRack()}
+}
+const loadBoxes=async()=>{boxes=(await api.boxes()).filter(b=>/^BOX-\d{1,4}$/.test(b.id)).sort((a,b)=>a.id<b.id?-1:1)
+  .map(b=>({id:b.id,n:b.n===10?10:9,title:String(b.title||'').slice(0,24),loc:String(b.loc||'').slice(0,40),color:bcol(b.color)}))};
+const loadCounts=async()=>{counts={};for(const r of await api.counts())counts[r.box]=(counts[r.box]||0)+1};
+$('bk').addEventListener('click',backToRack);
+
 /* tap picking */
 const ray=new T.Raycaster(),mp=new T.Vector2();
 function pick(x,y){
@@ -441,12 +628,16 @@ scene.addEventListener('gesturestart',e=>e.preventDefault());
 scene.addEventListener('pointerdown',e=>{
   if(cur||busy)return;
   scene.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pts.size===1)d={x:e.clientX,y:e.clientY,rx,rz,m:false};
+  if(pts.size===1)d={x:e.clientX,y:e.clientY,rx,rz,ry:rackY,m:false};
   else if(pts.size===2){d=null;pz={...two(),z0:zoom,tx,tz}}
 });
 scene.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId))return;
   pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(rackMode){
+    if(d&&pts.size===1){const dy=e.clientY-d.y;if(!d.m&&Math.abs(dy)>7)d.m=true;if(d.m)scrollRack(d.ry+dy*rackWpp())}
+    return;
+  }
   if(pz&&pts.size>=2){
     if(moving||adding)return; // the top view is locked while picking a slot
     const t=two(),e2=(90-rx)*Math.PI/180;
@@ -465,6 +656,7 @@ scene.addEventListener('pointermove',e=>{
 const lift_=e=>{
   pts.delete(e.pointerId);
   if(e.type==='pointerup'&&d&&!d.m&&!pz){
+    if(rackMode){pts.clear();pz=d=null;return rackTap(e.clientX,e.clientY)}
     const h=pick(d.x,d.y);
     if(adding){
       if(typeof h==='number'||(h&&samples.some(s=>s.pos===h)))toast('That slot is taken');
@@ -482,7 +674,7 @@ const lift_=e=>{
   if(!pts.size)d=null;
 };
 scene.addEventListener('pointerup',lift_);scene.addEventListener('pointercancel',lift_);
-scene.addEventListener('pointerdown',()=>{if(cur||busy)return;clearTimeout(labT);fadeLab(1)});
+scene.addEventListener('pointerdown',()=>{if(cur||busy||rackMode)return;clearTimeout(labT);fadeLab(1)});
 const labLater=()=>{clearTimeout(labT);if(!moving&&!adding&&!before)labT=setTimeout(()=>fadeLab(0),LAB_HOLD)};
 scene.addEventListener('pointerup',labLater);scene.addEventListener('pointercancel',labLater);
 
@@ -532,9 +724,12 @@ function showForm(s){
 /* change log: written by the database on every add, edit, move and remove */
 const VERB={added:'added',edited:'edited',moved:'moved',removed:'removed'};
 function line(r,withLabel){
+  if(r.action==='created')return '<li><span>'+esc('Box created: '+((r.after||{}).title||r.box))+'</span><time>'+esc(fmtT(r.changed_at))+'</time></li>';
   if(r.action==='box'){
     const a=r.before||{},b=r.after||{},t=[];
-    if((a.title||'')!==(b.title||''))t.push('Renamed box: '+(a.title||DEF_T)+' → '+(b.title||DEF_T));
+    if(a.id&&b.id)t.push('Box ID: '+a.id+' → '+b.id);
+    if((a.title||'')!==(b.title||''))t.push('Renamed box: '+(a.title||BOX)+' → '+(b.title||BOX));
+    if((a.color||'')!==(b.color||'')&&('color' in a||'color' in b))t.push('Colour changed');
     if((a.loc||'')!==(b.loc||''))t.push('Location: '+(a.loc||'—')+' → '+(b.loc||'—'));
     return '<li><span>'+esc(t.join(' · ')||'Box details edited')+'</span><time>'+esc(fmtT(r.changed_at))+'</time></li>';
   }
@@ -558,15 +753,15 @@ $('lgb').addEventListener('click',async()=>{
   veil.classList.add('on');sheet.classList.add('on');
   if(!db){$('lg').innerHTML='<li>Database not connected</li>';return}
   try{
-    const rows=await q(db.from('changes').select('changed_at,action,pos,old_pos,before,after').eq('box',BOX).order('changed_at',{ascending:false}).limit(50));
+    const rows=await q(db.from('changes').select('changed_at,box,action,pos,old_pos,before,after').eq('box',BOX).order('changed_at',{ascending:false}).limit(50));
     $('lg').innerHTML=rows.map(r=>line(r,true)).join('')||'<li>No changes yet</li>';
   }catch{$('lg').innerHTML='<li>The log can’t be loaded right now</li>'}
 });
-let boxInfo={title:'',loc:''};
+let boxInfo={title:'',loc:'',color:''},bdraft='';
 function showBox(o){
-  boxInfo={title:String(o.title||'').slice(0,24),loc:String(o.loc||'').slice(0,40)};
-  $('bt').textContent=boxInfo.title||DEF_T;$('bl').textContent=boxInfo.loc||DEF_L;
-  document.title=(boxInfo.title||DEF_T)+' · Cryobox';fitTitle();boxLabel(boxInfo.title||DEF_T);
+  boxInfo={title:String(o.title||'').slice(0,24),loc:String(o.loc||'').slice(0,40),color:bcol(o.color)};paintBox(boxInfo.color);
+  $('bt').textContent=boxInfo.title||BOX;$('bl').textContent=boxInfo.loc||DEF_L;
+  document.title=(boxInfo.title||BOX)+' · Cryobox';fitTitle();boxLabel(boxInfo.title||BOX);
 }
 // long names shrink (34 → 22 px) to stay on one line beside the buttons; past that they wrap to two lines
 function fitTitle(){const h=$('bt'),p=h.parentElement;let z=34;p.classList.remove('wrap');p.style.fontSize=z+'px';while(h.scrollWidth>h.clientWidth&&z>22)p.style.fontSize=(z-=2)+'px';if(h.scrollWidth>h.clientWidth)p.classList.add('wrap')}
@@ -574,15 +769,19 @@ addEventListener('resize',fitTitle);fitTitle();
 $('tbe').addEventListener('click',()=>{
   if(busy||cur||moving||adding||!db)return;
   cur={empty:true,box:true};
-  $('nm').textContent='Box details';$('sub').textContent='ID '+BOX;
-  $('b-title').value=boxInfo.title;$('b-loc').value=boxInfo.loc;
+  $('nm').textContent='Box details';$('sub').textContent='ID '+BOX;$('bnw').hidden=true;
+  $('bnote').textContent='The QR code and the box ID '+BOX+' stay the same.';
+  $('b-title').value=boxInfo.title;$('b-title').placeholder=BOX+' (default)';$('b-loc').value=boxInfo.loc;bswatch(boxInfo.color);
   mode('box');veil.classList.add('on');sheet.classList.add('on');
 });
+function bswatch(c){bdraft=c;$('bsw').innerHTML=BCOLS.map(([n,v])=>'<button type="button" style="--c:'+(v||BPLAIN)+'" data-c="'+v+'" aria-label="'+n+'" aria-pressed="'+(v===c)+'"></button>').join('')}
+$('bsw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!cur||!cur.box)return;bswatch(b.dataset.c);if(!cur.isNew)paintBox(bdraft)});
 $('bcn').addEventListener('click',()=>closeT());
 $('bf').addEventListener('submit',async e=>{
   e.preventDefault();if(!db||!cur||!cur.box)return;
-  const t=$('b-title').value.trim(),o={title:t,loc:$('b-loc').value.trim()};
-  if(o.title===boxInfo.title&&o.loc===boxInfo.loc)return closeT();
+  const t=$('b-title').value.trim(),o={title:t,loc:$('b-loc').value.trim(),color:bdraft};
+  if(cur.isNew){o.n=+document.querySelector('[name=bn]:checked').value;await closeT();return addBox(o)}
+  if(o.title===boxInfo.title&&o.loc===boxInfo.loc&&o.color===boxInfo.color)return closeT();
   try{await api.box(o)}catch(err){return werr(err)}
   showBox(o);toast('Saved');closeT();
 });
@@ -840,6 +1039,7 @@ async function openT(i){
 
 async function closeT(gone){
   if(busy||!cur)return;busy=true;
+  if(cur.box&&!cur.isNew)paintBox(boxInfo.color);
   sheet.style.transition='';sheet.style.transform='';
   sheet.classList.remove('on');veil.classList.remove('on');
   if(cur.empty){await new Promise(r=>setTimeout(r,RM?0:380))}
@@ -887,11 +1087,16 @@ const api={
   move:(from,to)=>q(db.from('samples').update({pos:to}).eq('box',BOX).eq('pos',from)),
   remove:pos=>q(db.from('samples').delete().eq('box',BOX).eq('pos',pos)),
   size:n=>q(db.from('box').update({n}).eq('id',BOX)),
-  box:o=>q(db.from('box').update(o).eq('id',BOX))
+  box:o=>q(db.from('box').update(o).eq('id',BOX)),
+  // shortcut: falls back to no colours while the colour column is missing (between the v1.4 release and its SQL); drop the fallback later
+  boxes:()=>q(db.from('box').select('id,n,title,loc,color')).catch(()=>q(db.from('box').select('id,n,title,loc'))),
+  counts:()=>q(db.from('samples').select('box')),
+  samples:()=>q(db.from('samples').select('*').eq('box',BOX)),
+  newBox:o=>q(db.from('box').insert(o))
 };
 let shape='';
 function flush(){
-  if(!pending||cur||busy||moving||adding)return;
+  if(!pending||cur||busy||moving||adding||rackMode)return;
   samples=pending;pending=null;
   if(samples.some(s=>s.r>=N||s.c>=N))N=10;
   // same tubes and labels (e.g. only a colour or note changed): recolour in place, no rebuild or texture upload
@@ -907,7 +1112,11 @@ function flush(){
   // not in this code, so the public code plus the public Supabase key give nobody access without the QR code.
   // It is kept on this phone and then wiped from the address bar, so screenshots or shared links don't carry it.
   const hk=/[#&]k=([A-Za-z0-9_-]{16,64})/.exec(location.hash);
-  if(hk){store.set('key',hk[1]);window.history.replaceState(null,'',location.pathname+location.search)}
+  if(hk){
+    // a QR link may name its box (…&b=BOX-002); the first label names none and opens BOX-001
+    const hb=/[#&]b=(BOX-\d{1,4})/.exec(location.hash);
+    try{sessionStorage.setItem('cryobox.open',hb?hb[1]:'BOX-001')}catch{}
+    store.set('key',hk[1]);window.history.replaceState(null,'',location.pathname+location.search)}
   // a new QR link opened in a tab that already shows the page only changes the #: reload so it is read
   addEventListener('hashchange',()=>{if(/[#&]k=/.test(location.hash))location.reload()});
   const KEY=store.get('key','');
@@ -917,28 +1126,31 @@ function flush(){
 })();
 
 async function start(){
-  status('Loading samples…');
-  // without a valid key the database shows nothing at all, so the box row missing means a wrong key
-  try{
-    const r=await q(db.from('box').select('n').eq('id',BOX).maybeSingle());
-    if(!r){store.set('key','');status('This QR link is not valid. Scan the box’s QR code again.');return}
-  }catch{status('Samples can’t be loaded right now. Check the connection.');return}
+  status('Loading boxes…');
+  // without a valid key the database shows nothing at all, so no boxes means a wrong key
+  try{await loadBoxes()}catch{status('Boxes can’t be loaded right now. Check the connection.');return}
+  if(!boxes.length){store.set('key','');status('This QR link is not valid. Scan the box’s QR code again.');return}
+  try{await loadCounts()}catch{}
   const load=async()=>{
     try{
-      const rows=await q(db.from('samples').select('*').eq('box',BOX));
+      const rows=await api.samples();
       const list=rows.filter(r=>POS.test(r.pos)).map(r=>toS(r.pos,r));
       status(list.length?'':'Empty box. Tap a slot to add a sample.');
       pending=list;flush();
     }catch{status('Samples can’t be loaded right now. Check the connection.')}
   };
   const loadBox=async()=>{
-    try{const r=await q(db.from('box').select('n,title,loc').eq('id',BOX).maybeSingle());const n=r&&r.n;if(r&&!(cur&&cur.box))showBox(r);
-      if((n===9||n===10)&&n!==N){N=n;store.set('n',N);if(!cur&&!busy&&!moving)render()}}catch{}
+    try{const r=await q(db.from('box').select('n,title,loc,color').eq('id',BOX).maybeSingle());const n=r&&r.n;if(r&&!(cur&&cur.box))showBox(r);
+      if((n===9||n===10)&&n!==N){N=n;if(!cur&&!busy&&!moving&&!rackMode)render()}}catch{}
   };
   reload=load;
-  await Promise.all([loadBox(),load()]);
-  // live push can't check the key, so instead the box refreshes when the page comes back into view
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadBox();load()}});
+  buildRack();status('');
+  // a QR scan opens its own box straight away; otherwise start at the rack
+  let want=null;try{want=sessionStorage.getItem('cryobox.open');sessionStorage.removeItem('cryobox.open')}catch{}
+  const i=boxes.findIndex(b=>b.id===want);
+  i>=0?openBox(i,true):showRack();
+  // live push can't check the key, so instead the page refreshes when it comes back into view
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)return;rackMode?refreshRack():(loadBox(),load())});
 }
 
 /* swipe the sheet down to close */
