@@ -86,7 +86,12 @@ dd{margin:0;font-weight:600}
 #af input:focus-visible{outline:2px solid var(--pink);outline-offset:1px}
 .lnk{background:none;border:0;padding:6px 2px;min-height:32px;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
 #mvt{flex:1}
-#mvc{flex:none;min-height:44px;border:0;border-radius:10px;background:#ffffff26;color:#fff;font:600 15px Manrope,system-ui,sans-serif;padding:0 14px;cursor:pointer}
+#mvm[hidden]{display:none}
+#mvc,#mvn,#mvm{flex:none;min-height:44px;border:0;border-radius:10px;background:#ffffff26;color:#fff;font:600 15px Manrope,system-ui,sans-serif;padding:0 14px;cursor:pointer}
+#mvn{background:#fff;color:var(--ink)}
+#mvn[hidden],#autonum[hidden]{display:none}
+#fm .chk{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--pink)}
+#fm .chk input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--pink)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -148,6 +153,7 @@ dd{margin:0;font-weight:600}
     <form id="fm" hidden>
       <label>Sample name<input id="f-name" maxlength="80" autocomplete="off"></label>
       <div class="two"><label>Cap label<input id="f-k" maxlength="6" autocomplete="off"></label><label>Cap number<input id="f-num" maxlength="4" autocomplete="off"></label></div>
+      <label class="chk" id="autonum" hidden><input type="checkbox" id="f-auto" checked>Number the caps 1, 2, 3… (or from the Cap number, if it is a number)</label>
       <label>Type<input id="f-type" maxlength="40" autocomplete="off"></label>
       <div class="two"><label>Frozen<input id="f-date" type="date"></label><label>Passage<input id="f-pass" maxlength="12" autocomplete="off"></label></div>
       <div class="two"><label>Amount<input id="f-amt" maxlength="30" autocomplete="off"></label><label>Volume<input id="f-vol" maxlength="20" autocomplete="off"></label></div>
@@ -158,7 +164,7 @@ dd{margin:0;font-weight:600}
     </form>
   </div>
 </section>
-<div id="mv" hidden role="status"><span id="mvt"></span><button id="mvc">Cancel</button></div>
+<div id="mv" hidden role="status"><span id="mvt"></span><button id="mvm" hidden>Several</button><button id="mvn" hidden>Next</button><button id="mvc">Cancel</button></div>
 <div id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -168,7 +174,7 @@ dd{margin:0;font-weight:600}
 // Phones may reuse a saved copy of this page for up to 10 minutes, and the QR link never changes.
 // So on every open, fetch the published page past the cache; if its VERSION differs, switch to it.
 // (Runs after the box key from the QR link is saved, so nothing is lost by switching.)
-const VERSION='1.1.1';
+const VERSION='1.2.0';
 fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   const m=/const VERSION='([^']+)'/.exec(t);
   if(m&&m[1]!==VERSION&&new URLSearchParams(location.search).get('v')!==m[1])location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));
@@ -446,9 +452,10 @@ const lift_=e=>{
       if(typeof h==='number'||(h&&samples.some(s=>s.pos===h)))toast('That slot is taken');
       else if(h)addAt(h);
     }
+    else if(moving&&moving.multi)multiTap(h);
     else if(moving){
-      if(typeof h==='number'){h===moving.i?moveEnd():toast('That slot is taken')}
-      else if(h){samples.some(s=>s.pos===h)?(samples[moving.i].pos===h?moveEnd():toast('That slot is taken')):moveTo(h)}
+      if(typeof h==='number'){h===moving.i?moveEnd():swapWith(h)}
+      else if(h){const j=samples.findIndex(s=>s.pos===h);j<0?moveTo(h):j===moving.i?moveEnd():swapWith(j)}
     }
     else if(typeof h==='number')openT(h);
     else{const now=performance.now();if(now-lastTap<320&&zoom>1){zoom=1;tx=tz=0;view()}else if(h&&zoom===1){const i=samples.findIndex(s=>s.pos===h);i>=0?openT(i):openNew(h)}lastTap=now}
@@ -531,11 +538,16 @@ $('lgb').addEventListener('click',async()=>{
     $('lg').innerHTML=rows.map(r=>line(r,true)).join('')||'<li>No changes yet</li>';
   }catch{$('lg').innerHTML='<li>The log can’t be loaded right now</li>'}
 });
-function openNew(pos){
-  if(!db)return toast(pos+' is empty');
-  if(busy||cur)return;cur={pos,empty:true};
-  $('nm').textContent='New sample';$('sub').textContent=BOX+' · position '+pos;
-  showForm({pos,color:COLS[5][1],date:today()});
+// positions in reading order: by row, then by column
+const byPos=(a,b)=>ROWS.indexOf(a[0])-ROWS.indexOf(b[0])||(+a.slice(1))-(+b.slice(1));
+function openNew(p){
+  const list=(Array.isArray(p)?p:[p]).slice().sort(byPos),many=list.length>1;
+  if(!db)return toast(list[0]+' is empty');
+  if(busy||cur)return;cur={pos:list[0],list,empty:true};
+  $('nm').textContent=many?'New samples × '+list.length:'New sample';
+  $('sub').textContent=BOX+' · position'+(many?'s ':' ')+list.join(', ');
+  $('autonum').hidden=!many;$('f-auto').checked=true;
+  showForm({pos:list[0],color:COLS[5][1],date:today()});
   veil.classList.add('on');sheet.classList.add('on');
   // no autofocus: on iPhone it scrolls the form and opens the keyboard before you have seen it
   $('fm').parentElement.scrollTop=0;
@@ -549,9 +561,15 @@ $('fm').addEventListener('submit',async e=>{
   const o={pos:cur.empty?cur.pos:cur.s.pos};
   for(const f of FIELDS)o[f]=f==='color'?draft.color:F(f).value.trim();
   if(!o.name){F('name').focus();return toast('Give the sample a name')}
-  try{await(cur.empty?api.add(o):api.edit(o.pos,o))}catch(err){return werr(err)}
+  // several slots: one row per slot with the same details; caps numbered in reading order if asked
+  let rows=[o];
+  if(cur.empty&&cur.list.length>1){
+    const start=/^\d{1,4}$/.test(o.num)?+o.num:1,auto=$('f-auto').checked;
+    rows=cur.list.map((p,n)=>({...o,pos:p,num:auto?String(start+n).slice(0,4):o.num}));
+  }
+  try{await(cur.empty?api.add(rows):api.edit(o.pos,o))}catch(err){return werr(err)}
   reload();
-  if(cur.empty)return closeT();
+  if(cur.empty){if(rows.length>1)toast('Added '+rows.length+' samples');return closeT()}
   cur.s=Object.assign(samples[cur.i],toS(o.pos,{...o,updated_at:new Date().toISOString(),edited_by:myEmail}));fill(cur.s);toast('Saved');
 });
 $('rm').addEventListener('click',async()=>{
@@ -564,7 +582,9 @@ $('rm').addEventListener('click',async()=>{
 
 /* move: the tube stays lifted, free slots light up green, tap one and the tube glides there */
 let moving=null,marks=null;
-const markM=new T.MeshBasicMaterial({color:0x30a46c,transparent:true,opacity:.4,depthWrite:false});
+// free slots: green; slots picked in Add mode: blue
+const markM=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.45,depthWrite:false});
+let markPos=[],picked=[];
 function showMarks(on){
   if(marks){bx.remove(marks);marks.geometry.dispose();marks=null}
   if(!on)return;
@@ -572,8 +592,15 @@ function showMarks(on){
   for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!used.has(ROWS[r]+(c+1)))free.push([r,c]);
   if(!free.length)return;
   marks=new T.InstancedMesh(new T.PlaneGeometry(G.C*.86,G.C*.86).rotateX(-Math.PI/2),markM,free.length);
+  marks.instanceColor=new T.InstancedBufferAttribute(new Float32Array(free.length*3),3);
+  markPos=free.map(([r,c])=>ROWS[r]+(c+1));
   free.forEach(([r,c],j)=>{D.position.set(-.5+G.P+(c+.5)*G.C,.006,-.5+G.P+(r+.5)*G.C);D.scale.setScalar(1);D.updateMatrix();marks.setMatrixAt(j,D.matrix)});
-  bx.add(marks);
+  paintMarks();bx.add(marks);
+}
+function paintMarks(){
+  if(!marks)return;
+  markPos.forEach((p,j)=>marks.setColorAt(j,col.set(picked.includes(p)?'#0090ff':'#30a46c')));
+  marks.instanceColor.needsUpdate=true;need();
 }
 $('mvb').addEventListener('click',async()=>{
   if(!cur||cur.empty||busy||!db)return;busy=true;
@@ -590,13 +617,83 @@ $('mvb').addEventListener('click',async()=>{
   await camTo(TOP,550);
   busy=false;
   showMarks(true);need();
-  $('mvt').textContent='Tap a free slot for '+(s.k||s.name)+(s.num?' #'+s.num:'');
-  $('mv').hidden=false;
+  $('mvt').textContent='Tap a free slot, or another tube to swap with '+(s.k||s.name)+(s.num?' #'+s.num:'');
+  $('mvn').hidden=true;$('mvm').hidden=false;$('mv').hidden=false;
 });
+// cancel a move: every lifted tube drops back where it was
 async function moveEnd(){
-  if(!moving||busy)return;busy=true;const i=moving.i;
+  if(!moving||busy)return;busy=true;
+  $('mv').hidden=true;$('mvm').hidden=true;showMarks(false);
+  const l0=lift.slice();
+  await anim(320,k=>{samples.forEach((s,j)=>{if(l0[j]){lift[j]=l0[j]*(1-k);place(j,lift[j])}})});reshade();need();
+  await backToView();
+  moving=null;busy=false;flush();labLater();
+}
+
+/* several: select tubes, then tap where the group's top-left tube goes; the group keeps its shape.
+   No swapping here: a target slot taken by a tube outside the group blocks the move. */
+$('mvm').addEventListener('click',()=>{
+  if(!moving||moving.multi||busy)return;
+  moving.multi={sel:[moving.i],phase:'select',plan:null};
+  showMarks(false);liftSel();multiBar();
+});
+function liftSel(){
+  const sel=moving.multi.sel,from=lift.slice(),to=samples.map((s,j)=>sel.includes(j)?G.lift*.5:0);
+  anim(220,k=>samples.forEach((s,j)=>{if(from[j]!==to[j]){lift[j]=from[j]+(to[j]-from[j])*k;place(j,lift[j])}}));
+}
+function multiBar(){
+  const m=moving.multi,n=m.sel.length;
+  $('mvm').hidden=true;$('mvn').hidden=false;
+  if(m.phase==='select'){$('mvt').textContent=n+' selected · tap more tubes, then Next';$('mvn').textContent='Next'}
+  else if(m.plan){$('mvt').textContent='Move '+n+' tube'+(n>1?'s':'')+' here?';$('mvn').textContent='Move here'}
+  else{$('mvt').textContent='Tap where the top-left tube should go';$('mvn').hidden=true}
+}
+// show only the given cells, in one colour (green = fits, red = blocked)
+function showCells(cells,color){
+  if(marks){bx.remove(marks);marks.geometry.dispose();marks=null}
+  const ok=cells.filter(([r,c])=>r>=0&&c>=0&&r<N&&c<N);if(!ok.length){need();return}
+  marks=new T.InstancedMesh(new T.PlaneGeometry(G.C*.86,G.C*.86).rotateX(-Math.PI/2),markM,ok.length);
+  marks.instanceColor=new T.InstancedBufferAttribute(new Float32Array(ok.length*3),3);
+  markPos=[];
+  ok.forEach(([r,c],j)=>{D.position.set(-.5+G.P+(c+.5)*G.C,.006,-.5+G.P+(r+.5)*G.C);D.scale.setScalar(1);D.updateMatrix();marks.setMatrixAt(j,D.matrix);marks.setColorAt(j,col.set(color))});
+  marks.instanceColor.needsUpdate=true;bx.add(marks);need();
+}
+function multiTap(h){
+  const m=moving.multi;
+  if(m.phase==='select'){
+    const j=typeof h==='number'?h:(h?samples.findIndex(s=>s.pos===h):-1);
+    if(j<0)return toast('Tap tubes to select them');
+    const k=m.sel.indexOf(j);
+    if(k<0)m.sel.push(j);else if(m.sel.length>1)m.sel.splice(k,1);
+    liftSel();multiBar();return;
+  }
+  const pos=typeof h==='number'?samples[h].pos:h;if(!pos)return;
+  // shift the whole group so its top-left corner lands on the tapped slot
+  const sel=m.sel.map(j=>samples[j]),r0=Math.min(...sel.map(s=>s.r)),c0=Math.min(...sel.map(s=>s.c));
+  const dr=ROWS.indexOf(pos[0])-r0,dc=(+pos.slice(1)-1)-c0;
+  const plan=m.sel.map(j=>({j,r:samples[j].r+dr,c:samples[j].c+dc}));
+  const own=new Set(sel.map(s=>s.pos));
+  const fits=plan.every(p=>p.r>=0&&p.c>=0&&p.r<N&&p.c<N&&!(samples.some(s=>s.pos===ROWS[p.r]+(p.c+1))&&!own.has(ROWS[p.r]+(p.c+1))));
+  m.plan=fits&&(dr||dc)?plan:null;
+  showCells(plan.map(p=>[p.r,p.c]),fits?'#30a46c':'#e5484d');
+  if(!fits)toast('Doesn’t fit there: a slot is taken or off the box');
+  multiBar();
+}
+async function multiMove(){
+  const m=moving.multi;if(!m.plan||busy)return;busy=true;
   $('mv').hidden=true;showMarks(false);
-  await anim(320,k=>{lift[i]=G.lift*(1-k);place(i,lift[i])});reshade();need();
+  const st=m.plan.map(p=>{const s=samples[p.j],[x0,z0]=xz(s);
+    return{...p,s,x0,z0,x1:-.5+G.P+(p.c+.5)*G.C,z1:-.5+G.P+(p.r+.5)*G.C,from:s.pos,to:ROWS[p.r]+(p.c+1)}});
+  const glide=back=>anim(560,k=>{const u=back?1-k:k;for(const p of st)place(p.j,lift[p.j],false,p.x0+(p.x1-p.x0)*u,p.z0+(p.z1-p.z0)*u)});
+  await glide(false);
+  // one database call moves the whole group: all tubes land, or none move
+  let ok=true;
+  try{await api.moveMany(st.map(p=>p.from),st.map(p=>p.to))}catch(err){ok=false;werr(err)}
+  if(!ok)await glide(true);
+  else st.forEach(p=>Object.assign(p.s,{pos:p.to,r:p.r,c:p.c,id:BOX+'-'+p.to}));
+  const l0=lift.slice();
+  await anim(320,k=>{for(const p of st){lift[p.j]=l0[p.j]*(1-k);place(p.j,lift[p.j])}});reshade();need();
+  if(ok){toast('Moved '+st.length+' tubes');reload()}
   await backToView();
   moving=null;busy=false;flush();labLater();
 }
@@ -610,25 +707,59 @@ $('adb').addEventListener('click',async()=>{
   if(busy||cur||moving||adding)return;
   if(!db)return toast('Open this page by scanning the box’s QR code');
   if(samples.length>=N*N)return toast('No free slot in this box');
-  busy=true;adding=true;
+  busy=true;adding=true;picked=[];
   before={rx,rz,zoom,tx,tz};clearTimeout(labT);fadeLab(1);
   await camTo(TOP,550);
   busy=false;
   showMarks(true);need();
-  $('mvt').textContent='Tap a free slot for the new sample';
-  $('mv').hidden=false;
+  addBar();$('mv').hidden=false;
 });
+function addBar(){
+  $('mvt').textContent=picked.length?picked.length+' selected · tap more, then Next':'Tap one or more free slots';
+  $('mvn').textContent='Next';$('mvn').hidden=!picked.length;$('mvm').hidden=true;
+}
 // leave add mode without adding: glide back to the earlier view
 async function addEnd(){
   if(!adding||busy)return;busy=true;
   $('mv').hidden=true;showMarks(false);need();
-  adding=false;await backToView();
+  adding=false;picked=[];await backToView();
   busy=false;flush();labLater();
 }
-// a slot was picked: keep the top view while the form is open; closeT glides back afterwards
+// tapping a free slot selects it (blue), tapping it again unselects it
 function addAt(pos){
+  const k=picked.indexOf(pos);k<0?picked.push(pos):picked.splice(k,1);
+  paintMarks();addBar();
+}
+// Next: one form for all picked slots; the top view stays while it is open and closeT glides back afterwards
+$('mvn').addEventListener('click',()=>{
+  if(moving&&moving.multi&&!busy){
+    const m=moving.multi;
+    if(m.phase==='select'){m.phase='place';multiBar()}else if(m.plan)multiMove();
+    return;
+  }
+  if(!adding||busy||!picked.length)return;
+  const list=picked.slice();
   $('mv').hidden=true;showMarks(false);need();
-  adding=false;openNew(pos);
+  adding=false;picked=[];openNew(list);
+});
+// swap: the other tube lifts too, both glide past each other (the moving one arcs over), then both drop
+async function swapWith(j){
+  if(!moving||busy)return;busy=true;
+  const i=moving.i,a=samples[i],b=samples[j],A=a.pos,B=b.pos,[xa,za]=xz(a),[xb,zb]=xz(b);
+  $('mv').hidden=true;showMarks(false);
+  await anim(300,k=>{lift[j]=G.lift*k;place(j,lift[j])});
+  const glide=back=>anim(520,k=>{const u=back?1-k:k,arc=Math.sin(Math.PI*k)*G.lift*.7;
+    place(i,lift[i]+arc,false,xa+(xb-xa)*u,za+(zb-za)*u);place(j,lift[j],false,xb+(xa-xb)*u,zb+(za-zb)*u)});
+  await glide(false);
+  // one database call swaps both positions together: both move or neither does
+  let ok=true;
+  try{await api.swap(A,B)}catch(err){ok=false;werr(err)}
+  if(!ok)await glide(true);
+  else{const ra=a.r,ca=a.c;Object.assign(a,{pos:B,r:b.r,c:b.c,id:BOX+'-'+B});Object.assign(b,{pos:A,r:ra,c:ca,id:BOX+'-'+A})}
+  await anim(320,k=>{lift[i]=lift[j]=G.lift*(1-k);place(i,lift[i]);place(j,lift[j])});reshade();need();
+  if(ok){toast('Swapped '+A+' and '+B);reload()}
+  await backToView();
+  moving=null;busy=false;flush();labLater();
 }
 async function moveTo(pos){
   if(!moving||busy)return;busy=true;
@@ -700,7 +831,9 @@ let myEmail='';
 const q=async p=>{const {data,error}=await p;if(error)throw error;return data};
 // the database stamps the time of every change and writes the log itself
 const api={
-  add:o=>q(db.from('samples').insert({...o,box:BOX})),
+  add:o=>q(db.from('samples').insert((Array.isArray(o)?o:[o]).map(r=>({...r,box:BOX})))),
+  swap:(a,b)=>q(db.rpc('swap_samples',{p_box:BOX,p_a:a,p_b:b})),
+  moveMany:(from,to)=>q(db.rpc('move_samples',{p_box:BOX,p_from:from,p_to:to})),
   edit:(pos,o)=>q(db.from('samples').update(o).eq('box',BOX).eq('pos',pos)),
   color:(pos,c)=>q(db.from('samples').update({color:c}).eq('box',BOX).eq('pos',pos)),
   move:(from,to)=>q(db.from('samples').update({pos:to}).eq('box',BOX).eq('pos',from)),
