@@ -174,7 +174,7 @@ dd{margin:0;font-weight:600}
 // Phones may reuse a saved copy of this page for up to 10 minutes, and the QR link never changes.
 // So on every open, fetch the published page past the cache; if its VERSION differs, switch to it.
 // (Runs after the box key from the QR link is saved, so nothing is lost by switching.)
-const VERSION='1.2.0';
+const VERSION='1.2.1';
 fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
   const m=/const VERSION='([^']+)'/.exec(t);
   if(m&&m[1]!==VERSION&&new URLSearchParams(location.search).get('v')!==m[1])location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));
@@ -847,7 +847,9 @@ function flush(){
   if(samples.some(s=>s.r>=N||s.c>=N))N=10;
   // same tubes and labels (e.g. only a colour or note changed): recolour in place, no rebuild or texture upload
   const sh=N+'|'+samples.map(s=>s.pos+'\u0001'+s.k+'\u0001'+s.num).join('\u0002');
-  if(sh===shape&&capC){samples.forEach((s,i)=>tint(i));search();need();return}
+  // a swap of two identical-looking tubes keeps the same shape, but the 3D tube for each record may sit
+  // where the other record is: put every tube back at its own record position as well as recolouring
+  if(sh===shape&&capC){samples.forEach((s,i)=>{lift[i]=0;place(i,0);tint(i)});reshade();search();need();return}
   shape=sh;render();
 }
 (async()=>{
